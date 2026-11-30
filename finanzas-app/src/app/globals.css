@@ -184,3 +184,73 @@ html, body {
 .fin-upload-btn:disabled { opacity: 0.6; cursor: default; }
 .fin-upload-ok { color: var(--green); font-size: 12.5px; margin: 2px 2px 0; line-height: 1.4; }
 .fin-upload-err { color: var(--red); font-size: 12.5px; margin: 2px 2px 0; line-height: 1.4; }
+
+/* bancos: Teller (Wells Fargo) + CSV (otro banco) */
+.fin-banks { display: flex; flex-direction: column; gap: 10px; }
+.fin-teller { display: flex; flex-direction: column; gap: 6px; }
+.fin-teller-sync {
+  width: 100%;
+  background: var(--burgundy);
+  color: #fff;
+  border: none;
+  border-radius: 14px;
+  padding: 13px;
+  font-size: 14.5px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+}
+.fin-teller-sync:active { transform: scale(0.99); }
+.fin-teller-sync:disabled { opacity: 0.6; cursor: default; }
+.fin-teller-res { display: flex; flex-direction: column; gap: 2px; }
+.fin-teller-alert { color: var(--gold); font-size: 12.5px; margin: 0 2px; line-height: 1.4; font-weight: 600; }
+.fin-teller-link {
+  align-self: flex-start;
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 12.5px;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 2px;
+}
+.fin-teller-conn {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--tile);
+  border-radius: 14px;
+  padding: 12px;
+}
+.fin-teller-token { display: flex; flex-direction: column; gap: 6px; }
+.fin-teller-code {
+  display: block;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 11px;
+  word-break: break-all;
+  color: var(--ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.fin-teller-copy {
+  align-self: flex-start;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-family: inherit;
+  color: var(--ink);
+  cursor: pointer;
+}
+.fin-teller-conn code, .fin-hint code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9em;
+  background: var(--card);
+  padding: 1px 5px;
+  border-radius: 5px;
+}
