@@ -88,7 +88,7 @@ export type Recurrente = {
   priceChanged: boolean; // ultimoMonto differs from monto esperado
 };
 
-function currentMonthKey(): string {
+export function currentMonthKey(): string {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/New_York",
     year: "numeric",
@@ -180,10 +180,12 @@ async function getBalances(): Promise<FinanceData["balances"]> {
   return { month, rows: out };
 }
 
-async function getRecurrentes(): Promise<FinanceData["recurrentes"]> {
+// All recurrentes, mapped, regardless of estado. Used by the dashboard and by
+// the Teller sync (which needs cancelled ones too, to flag reappearing charges).
+export async function getRecurrentesRaw(): Promise<Recurrente[]> {
   const rows = await queryAll(RECURRENTES_DB);
   const month = currentMonthKey();
-  const all: Recurrente[] = rows.map((p) => {
+  return rows.map((p) => {
     const pr = p.properties ?? {};
     const monto = num(pr["Monto esperado"]);
     const ultimoCobro = dstart(pr["Último cobro"]);
@@ -203,6 +205,10 @@ async function getRecurrentes(): Promise<FinanceData["recurrentes"]> {
         ultimoMonto != null && monto != null && Math.abs(Math.abs(ultimoMonto) - monto) > 0.01,
     };
   });
+}
+
+async function getRecurrentes(): Promise<FinanceData["recurrentes"]> {
+  const all = await getRecurrentesRaw();
   const activas = all.filter((r) => r.estado === "Activa");
   const mensual = activas.filter((r) => r.cadencia === "Mensual").sort((a, b) => (b.monto ?? 0) - (a.monto ?? 0));
   const anual = activas.filter((r) => r.cadencia !== "Mensual").sort((a, b) => (b.monto ?? 0) - (a.monto ?? 0));
@@ -272,5 +278,20 @@ export async function setRecurrenteCobro(id: string, done: boolean): Promise<voi
   await notion.pages.update({
     page_id: id,
     properties: { "Último cobro": done ? { date: { start: today } } : { date: null } },
+  });
+}
+
+// Mark a recurrente as charged on a specific date and amount (used by Teller sync).
+export async function markRecurrenteCobrado(
+  id: string,
+  isoDate: string,
+  amount: number,
+): Promise<void> {
+  await notion.pages.update({
+    page_id: id,
+    properties: {
+      "Último cobro": { date: { start: isoDate } },
+      "Último monto": { number: Math.abs(amount) },
+    },
   });
 }

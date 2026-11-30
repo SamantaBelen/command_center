@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import type { FinanceData, Recurrente } from "@/lib/notion";
+import TellerPanel from "./teller-panel";
 
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 function monthLabel(ym: string): string {
@@ -78,7 +79,10 @@ function RecurrentesTab({
         </span>
       </div>
 
-      <UploadActivity />
+      <div className="fin-banks">
+        <TellerPanel />
+        <UploadActivity />
+      </div>
 
       <h2 className="fin-h2">Mensuales</h2>
       <ul className="fin-list">
@@ -176,7 +180,7 @@ function UploadActivity() {
         onClick={() => fileRef.current?.click()}
         disabled={status === "sending"}
       >
-        {status === "sending" ? "Enviando…" : "⬆️  Subir actividad del mes (CSV)"}
+        {status === "sending" ? "Enviando…" : "⬆️  Subir CSV (Pichincha u otro banco)"}
       </button>
       {status === "sent" && (
         <p className="fin-upload-ok">
