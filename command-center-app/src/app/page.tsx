@@ -2438,8 +2438,15 @@ export default function Home() {
 
         const isDailyC = (c: string | null) => (c ?? "").toLowerCase() === "daily";
         const dayHabits = data.habits;
-        const dailyH = dayHabits.filter((h) => isDailyC(h.cadence));
-        const otherH = dayHabits.filter((h) => !isDailyC(h.cadence));
+        // "Check-only" habits (estimated time = 0) are a yes/no for the day, not a
+        // timed block — they live in a strip above the grid, not on the timeline.
+        const isCheckOnly = (h: Habit) => h.estMin === 0;
+        const checkOnlyHabits = dayHabits
+          .filter(isCheckOnly)
+          .sort((a, b) => (a.order ?? 9999) - (b.order ?? 9999));
+        const timedHabits = dayHabits.filter((h) => !isCheckOnly(h));
+        const dailyH = timedHabits.filter((h) => isDailyC(h.cadence));
+        const otherH = timedHabits.filter((h) => !isDailyC(h.cadence));
         const plannedDay = (h: Habit) => (h.planned ?? "").slice(0, 10);
         const otherTimed = otherH.filter(plannedHere);
         // "Sin hora" shows non-daily, not-done habits that are either unassigned
@@ -2709,6 +2716,29 @@ export default function Home() {
                   >
                     <CalGlyph />
                     {ev.title}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {checkOnlyHabits.length > 0 && (
+              <div className="checkonly-row">
+                {checkOnlyHabits.map((h) => (
+                  <button
+                    key={h.id}
+                    className={`checkonly-chip ${h.done ? "done" : ""}`}
+                    onClick={() => openHabitSheet(h)}
+                  >
+                    <span
+                      className="checkonly-box"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleHabit(h);
+                      }}
+                    >
+                      <CheckMark />
+                    </span>
+                    <span className="checkonly-title">{h.title}</span>
                   </button>
                 ))}
               </div>
