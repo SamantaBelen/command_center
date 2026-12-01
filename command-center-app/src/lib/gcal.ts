@@ -125,9 +125,17 @@ export async function getCalendarEvents(
   if (!gcalConfigured()) return [];
   const token = await getAccessToken();
   // Window the query in the VIEWER's timezone so late-night events (e.g. a
-  // 10:35pm flight) that cross into the next Eastern day are still returned.
-  const timeMin = `${startISO}T00:00:00${tzOffset(startISO, tz)}`;
-  const timeMax = `${endISO}T23:59:59${tzOffset(endISO, tz)}`;
+  // 10:35pm flight) show on the right day. Pad ±1 day so no timezone skew at the
+  // boundary can drop an event; the client filters to the exact day it shows.
+  const shiftDay = (iso: string, n: number) => {
+    const d = new Date(`${iso}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  };
+  const qStart = shiftDay(startISO, -1);
+  const qEnd = shiftDay(endISO, 1);
+  const timeMin = `${qStart}T00:00:00${tzOffset(qStart, tz)}`;
+  const timeMax = `${qEnd}T23:59:59${tzOffset(qEnd, tz)}`;
   const url =
     `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(CALENDAR_ID)}/events` +
     `?singleEvents=true&orderBy=startTime&maxResults=250` +
