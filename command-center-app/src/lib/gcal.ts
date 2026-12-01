@@ -161,6 +161,32 @@ export async function updateEvent(id: string, ev: EventInput): Promise<CalEvent>
   return mapEvent(json);
 }
 
+// Reschedule only: shift an event to new absolute start/end instants, keeping
+// everything else. startISO/endISO are exact instants (e.g. a UTC "…Z" string);
+// tz is the viewer's zone so the event's displayed timezone follows the drag.
+// This never reinterprets the wall-clock the way toGoogleBody would, so it is
+// safe for events that live in another timezone.
+export async function moveEvent(
+  id: string,
+  startISO: string,
+  endISO: string,
+  tz: string
+): Promise<CalEvent> {
+  const token = await getAccessToken();
+  const body = {
+    start: { dateTime: startISO, timeZone: tz },
+    end: { dateTime: endISO, timeZone: tz },
+  };
+  const res = await fetch(`${CAL_BASE(CALENDAR_ID)}/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.error?.message ?? "move failed");
+  return mapEvent(json);
+}
+
 export async function deleteEvent(id: string): Promise<void> {
   const token = await getAccessToken();
   const res = await fetch(`${CAL_BASE(CALENDAR_ID)}/${encodeURIComponent(id)}`, {

@@ -2304,3 +2304,120 @@ textarea,
   from { opacity: 0; transform: translate(-50%, 8px); }
   to { opacity: 1; transform: translate(-50%, 0); }
 }
+
+/* ---------- Día: Google-Calendar-style hour grid ---------- */
+.daygrid {
+  position: relative;
+  max-height: 560px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+}
+.daygrid-inner { position: relative; width: 100%; }
+.hourline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--line);
+  pointer-events: none;
+}
+.hourlabel {
+  position: absolute;
+  top: -7px;
+  left: 8px;
+  font-size: 10.5px;
+  color: var(--muted-2);
+  background: var(--card);
+  padding-right: 5px;
+}
+.nowline {
+  position: absolute;
+  left: 44px;
+  right: 0;
+  height: 0;
+  border-top: 2px solid #c0392b;
+  z-index: 6;
+  pointer-events: none;
+}
+.nowdot {
+  position: absolute;
+  left: -5px;
+  top: -6px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #c0392b;
+}
+.gblock {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 3px 7px;
+  border-radius: 8px;
+  background: var(--card-2);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--muted-2);
+  overflow: hidden;
+  cursor: pointer;
+  text-align: left;
+  color: var(--ink);
+  box-shadow: var(--shadow-sm);
+  touch-action: pan-y;
+  z-index: 2;
+  transition: box-shadow 0.12s ease;
+}
+.gblock.dragging {
+  z-index: 30;
+  box-shadow: var(--shadow);
+  opacity: 0.97;
+  cursor: grabbing;
+  transition: none;
+}
+.gblock--cal { background: #f1f3ec; border-color: #d9e0cd; border-left-color: #8f9e77; }
+.gblock--habit { background: #eef2e8; border-color: #dbe4cd; border-left-color: #b8c4a2; }
+.gblock--nondaily { background: var(--gold-tint); border-color: var(--gold-soft); border-left-color: var(--gold); }
+.gblock--task { background: var(--card); border-left-color: var(--burgundy-soft); }
+.gblock.done { opacity: 0.58; }
+.gblock.done .gblock-title { text-decoration: line-through; }
+.gblock.overlap { border-left-style: dashed; }
+.gblock-main { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+.gblock-title {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gblock-sub {
+  font-size: 10.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gblock > svg { flex: 0 0 auto; width: 13px; height: 13px; margin-top: 2px; }
+.gblock .dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; margin-top: 4px; }
+.gcheck { flex: 0 0 auto; display: inline-flex; margin-top: 1px; }
+.gcheck svg { width: 14px; height: 14px; }
+.gblock-badge {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--burgundy);
+  border-radius: 6px;
+  padding: 1px 6px;
+  z-index: 2;
+}
+@media (min-width: 900px) {
+  .daygrid { max-height: 72vh; }
+}
