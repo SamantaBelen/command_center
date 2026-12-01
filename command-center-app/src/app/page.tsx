@@ -486,6 +486,62 @@ function fmtMin(total: number): string {
   if (h) return `${h}h`;
   return `${m}m`;
 }
+
+// ---- Día hour-grid (Google-Calendar-style timeline) -------------------------
+const GRID_PX_PER_HOUR = 60; // 1 min = 1px, nice round math
+const GRID_SNAP_MIN = 15; // drop snaps to quarter hours
+const GRID_MIN_BLOCK = 24; // min visible height (px) so short items stay tappable
+const DAY_MIN = 24 * 60;
+const minToPx = (min: number) => (min / 60) * GRID_PX_PER_HOUR;
+const pxToMin = (px: number) => (px / GRID_PX_PER_HOUR) * 60;
+const snapMin = (min: number) =>
+  Math.max(0, Math.min(DAY_MIN - GRID_SNAP_MIN, Math.round(min / GRID_SNAP_MIN) * GRID_SNAP_MIN));
+function minToHHMM(min: number): string {
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+// Label like "7 AM" / "12 PM" for the gutter.
+function hourLabel(h: number): string {
+  if (h === 0 || h === 24) return "12 AM";
+  if (h === 12) return "12 PM";
+  return h < 12 ? `${h} AM` : `${h - 12} PM`;
+}
+// Side-by-side lanes for time-overlapping blocks (interval-graph greedy).
+function layoutLanes(
+  items: { id: string; startMin: number; endMin: number }[]
+): Record<string, { lane: number; cols: number }> {
+  const out: Record<string, { lane: number; cols: number }> = {};
+  const sorted = [...items].sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin);
+  let cluster: typeof sorted = [];
+  let clusterEnd = -1;
+  const flush = () => {
+    if (!cluster.length) return;
+    const laneEnds: number[] = []; // end time per lane
+    const laneOf: Record<string, number> = {};
+    for (const it of cluster) {
+      let lane = laneEnds.findIndex((e) => e <= it.startMin);
+      if (lane === -1) {
+        lane = laneEnds.length;
+        laneEnds.push(it.endMin);
+      } else {
+        laneEnds[lane] = it.endMin;
+      }
+      laneOf[it.id] = lane;
+    }
+    const cols = laneEnds.length;
+    for (const it of cluster) out[it.id] = { lane: laneOf[it.id], cols };
+    cluster = [];
+    clusterEnd = -1;
+  };
+  for (const it of sorted) {
+    if (cluster.length && it.startMin >= clusterEnd) flush();
+    cluster.push(it);
+    clusterEnd = Math.max(clusterEnd, it.endMin);
+  }
+  flush();
+  return out;
+}
 // Default guide times for the Día dayparts; overridable per day (on-device).
 const DEFAULT_GUIDES = { am: "07:00", noon: "13:00", pm: "21:00" };
 
@@ -569,6 +625,153 @@ export default function Home() {
     setDragOverPool(false);
     setDayDragging(false);
   }
+
+  // --- Día hour-grid drag-to-reschedule (touch + mouse) ---------------------
+  // Live position of the card being dragged (null = none). The rest of the drag
+  // state lives in a ref so pointermove doesn't thrash identity.
+  const [gdrag, setGdrag] = useState<{ id: string; topPx: number } | null>(null);
+  const gdragRef = useRef<any>(null);
+  const gArmTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const gListeners = useRef<null | { move: (e: PointerEvent) => void; up: (e: PointerEvent) => void }>(null);
+  const gJustDragged = useRef(false);
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const gridInnerRef = useRef<HTMLDivElement | null>(null);
+
+  function detachGrid() {
+    const l = gListeners.current;
+    if (l) {
+      window.removeEventListener("pointermove", l.move);
+      window.removeEventListener("pointerup", l.up);
+      window.removeEventListener("pointercancel", l.up);
+      gListeners.current = null;
+    }
+    if (gArmTimer.current) {
+      clearTimeout(gArmTimer.current);
+      gArmTimer.current = null;
+    }
+  }
+
+  function commitGridMove(d: any, newStartMin: number) {
+    const start = Math.max(0, Math.min(DAY_MIN - d.durMin, newStartMin));
+    if (start === d.origStartMin) return;
+    if (d.kind === "cal") {
+      const ev = d.raw as CalEvent;
+      const deltaMs = (start - d.origStartMin) * 60000;
+      const ns = new Date(new Date(ev.start).getTime() + deltaMs).toISOString();
+      const ne = new Date(new Date(ev.end).getTime() + deltaMs).toISOString();
+      setDayEvents((list) => list.map((x) => (x.id === ev.id ? { ...x, start: ns, end: ne } : x)));
+      fetch("/api/calendar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ op: "move", id: ev.id, startISO: ns, endISO: ne, tz: TZ }),
+      })
+        .then((r) => {
+          if (!r.ok) throw new Error();
+          reloadCalendar();
+        })
+        .catch(() => {
+          setError("No se pudo mover el evento");
+          reloadCalendar();
+        });
+    } else if (d.kind === "task") {
+      saveTime(d.raw as Task, minToHHMM(start));
+    } else if (d.kind === "habit") {
+      saveHabitTime(d.raw as Habit, minToHHMM(start));
+    }
+  }
+
+  // Attached to each grid card's onPointerDown. Long-press on touch (so plain
+  // swipes still scroll the grid); small-threshold on mouse.
+  function startGridPointer(
+    e: React.PointerEvent,
+    b: { key: string; kind: string; id: string; startMin: number; durMin: number; raw: any }
+  ) {
+    if (e.button != null && e.button > 0) return; // ignore right/middle click
+    const base = minToPx(b.startMin);
+    gdragRef.current = {
+      id: b.key,
+      kind: b.kind,
+      raw: b.raw,
+      pointerType: e.pointerType,
+      startClientY: e.clientY,
+      originTopPx: base,
+      origStartMin: b.startMin,
+      durMin: b.durMin,
+      armed: false,
+      moved: false,
+    };
+
+    const move = (ev: PointerEvent) => {
+      const d = gdragRef.current;
+      if (!d) return;
+      const dy = ev.clientY - d.startClientY;
+      if (!d.armed) {
+        if (d.pointerType === "mouse" && Math.abs(dy) > 4) {
+          d.armed = true;
+        } else if (d.pointerType !== "mouse" && Math.abs(dy) > 12) {
+          detachGrid(); // moved before long-press armed → let it scroll
+          gdragRef.current = null;
+          return;
+        } else {
+          return;
+        }
+      }
+      d.moved = true;
+      ev.preventDefault();
+      const top = Math.max(0, Math.min(minToPx(DAY_MIN - d.durMin), d.originTopPx + dy));
+      setGdrag({ id: d.id, topPx: top });
+    };
+    const up = (ev: PointerEvent) => {
+      const d = gdragRef.current;
+      detachGrid();
+      gdragRef.current = null;
+      setGdrag(null);
+      if (d && d.armed && d.moved) {
+        gJustDragged.current = true; // swallow the click that follows
+        const top = Math.max(0, Math.min(minToPx(DAY_MIN - d.durMin), d.originTopPx + (ev.clientY - d.startClientY)));
+        commitGridMove(d, snapMin(pxToMin(top)));
+      }
+    };
+
+    gListeners.current = { move, up };
+    window.addEventListener("pointermove", move, { passive: false });
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+
+    if (e.pointerType !== "mouse") {
+      gArmTimer.current = setTimeout(() => {
+        const d = gdragRef.current;
+        if (!d) return;
+        d.armed = true;
+        setGdrag({ id: d.id, topPx: d.originTopPx });
+        try {
+          navigator.vibrate?.(8);
+        } catch {}
+      }, 170);
+    }
+  }
+
+  // Auto-scroll the Día grid to ~now (today) or morning, when it opens / day changes.
+  useEffect(() => {
+    if (view !== "dia" || !data?.date) return;
+    const el = gridRef.current;
+    if (!el) return;
+    const isToday = data.today === data.date;
+    let targetMin = 7 * 60;
+    if (isToday) {
+      const p = new Intl.DateTimeFormat("en-GB", {
+        hour: "2-digit", minute: "2-digit", hour12: false, timeZone: TZ,
+      }).formatToParts(new Date());
+      const h = +(p.find((x) => x.type === "hour")?.value ?? "7");
+      const m = +(p.find((x) => x.type === "minute")?.value ?? "0");
+      targetMin = h * 60 + m;
+    }
+    el.scrollTop = Math.max(0, minToPx(targetMin) - 120);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, data?.date, data?.today]);
+
+  // Clean up any dangling grid-drag listeners on unmount.
+  useEffect(() => () => detachGrid(), []);
 
   // Timer: one running at a time. We store the start timestamp (not a counter),
   // persisted on-device, so it survives reloads/sleep: elapsed = now - startedAt.
@@ -2317,6 +2520,73 @@ export default function Home() {
           if (hasDur && end != null && next && end > next.min) overlaps.add(e.id);
         });
 
+        // Unified geometry for the hour grid. Cal events get a real end (clamped
+        // to midnight if they cross it); tasks/habits use their duration.
+        type GBlock = {
+          key: string;
+          kind: "cal" | "task" | "habit";
+          id: string;
+          startMin: number;
+          endMin: number;
+          durMin: number;
+          title: string;
+          sub: string;
+          color: string;
+          done: boolean;
+          checkable: boolean;
+          overlap: boolean;
+          raw: any;
+        };
+        const blocks: GBlock[] = events.map((e): GBlock => {
+          if (e.kind === "cal") {
+            const sMin = toMin(timeHHMM_local(e.ev.start));
+            let eMin = toMin(timeHHMM_local(e.ev.end));
+            const crosses = dayOfLocal(e.ev.end) !== dayOfLocal(e.ev.start);
+            if (crosses || eMin <= sMin) eMin = DAY_MIN;
+            const endLbl = clockLocal(e.ev.end);
+            return {
+              key: e.id, kind: "cal", id: e.ev.id,
+              startMin: sMin, endMin: eMin, durMin: Math.max(1, eMin - sMin),
+              title: e.ev.title,
+              sub: clockLocal(e.ev.start) + (endLbl ? " – " + endLbl : ""),
+              color: "cal", done: false, checkable: false, overlap: false, raw: e.ev,
+            };
+          }
+          if (e.kind === "habit") {
+            const dur = effDur(e.h) ?? H_FALLBACK;
+            return {
+              key: e.id, kind: "habit", id: e.h.id,
+              startMin: e.min, endMin: e.min + dur, durMin: dur,
+              title: e.h.title, sub: fmtClock(e.min),
+              color: isDailyC(e.h.cadence) ? "habit" : "nondaily",
+              done: e.h.done, checkable: true, overlap: overlaps.has(e.id), raw: e.h,
+            };
+          }
+          const dur = effDur(e.t) ?? 0;
+          return {
+            key: e.id, kind: "task", id: e.t.id,
+            startMin: e.min, endMin: e.min + dur, durMin: Math.max(dur, GRID_SNAP_MIN),
+            title: e.t.title, sub: fmtClock(e.min),
+            color: "task", done: e.t.status === "Done",
+            checkable: false, overlap: overlaps.has(e.id), raw: e.t,
+          };
+        });
+        const lanes = layoutLanes(
+          blocks.map((b) => ({ id: b.key, startMin: b.startMin, endMin: b.endMin }))
+        );
+        const isToday = data.today === data.date;
+        const nowMinLocal = (() => {
+          const p = new Intl.DateTimeFormat("en-GB", {
+            hour: "2-digit", minute: "2-digit", hour12: false, timeZone: TZ,
+          }).formatToParts(new Date());
+          return (
+            +(p.find((x) => x.type === "hour")?.value ?? "0") * 60 +
+            +(p.find((x) => x.type === "minute")?.value ?? "0")
+          );
+        })();
+        const GUTTER = 52;
+        const RIGHTPAD = 8;
+
         // Drop an untimed task or habit onto a daypart to give it that base time.
         const dropOnDaypart = (id: string, k: "am" | "noon" | "pm") => {
           const hhmm = guides[k];
@@ -2474,110 +2744,98 @@ export default function Home() {
               </div>
             )}
 
-            <div className="dayflow">
-              {events.map((e) =>
-                e.kind === "cal" ? (
-                  <div className="dayblock calblock" key={e.id} onClick={() => openEventSheet(e.ev)}>
-                    <div className="dayblock-time">
-                      {clockLocal(e.ev.start)}
-                      {clockLocal(e.ev.end) && <span className="dayblock-end">{clockLocal(e.ev.end)}</span>}
-                    </div>
-                    <div className="dayblock-body">
-                      <CalGlyph />
-                      <span className="dayblock-title">{e.ev.title}</span>
-                    </div>
+            <div className="daygrid" ref={gridRef}>
+              <div
+                className="daygrid-inner"
+                ref={gridInnerRef}
+                style={{ height: minToPx(DAY_MIN) }}
+              >
+                {Array.from({ length: 25 }, (_, h) => (
+                  <div className="hourline" key={h} style={{ top: minToPx(h * 60) }}>
+                    <span className="hourlabel">
+                      {h === 0 || h === 24 ? "" : hourLabel(h)}
+                    </span>
                   </div>
-                ) : e.kind === "habit" ? (
-                  (() => {
-                    const h = e.h;
-                    const nonDaily = !isDailyC(h.cadence);
-                    return (
-                      <div
-                        key={e.id}
-                        className={`dayblock habitblock ${nonDaily ? "nondaily" : ""} ${
-                          h.done ? "done" : ""
-                        } ${overlaps.has(e.id) ? "overlap" : ""}`}
-                      >
-                        <div className="dayblock-time">
-                          {fmtClock(e.min)}
-                          {effDur(h) ? (
-                            <span className="dayblock-end">{fmtClock(e.endMin)}</span>
-                          ) : null}
-                        </div>
-                        <div className="dayblock-body">
-                          <span
-                            className="habit-check"
-                            onClick={(ev) => {
-                              ev.stopPropagation();
-                              toggleHabit(h);
-                            }}
-                          >
-                            <CheckMark />
-                          </span>
-                          <div className="dayblock-main">
-                            <span className="dayblock-title" onClick={() => openHabitSheet(h)}>
-                              {h.title}
-                            </span>
-                            <div className="dayblock-meta">
-                              {nonDaily && (
-                                <span className="cad-chip">{cadenceES(h.cadence)}</span>
-                              )}
-                              {effDur(h) ? (
-                                <span className="agenda-time">{fmtMin(effDur(h)!)}</span>
-                              ) : null}
-                              {overlaps.has(e.id) && (
-                                <span className="overlap-tag">se solapa</span>
-                              )}
-                              <TimerButton kind="habit" id={h.id} title={h.title} compact />
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })()
-                ) : (
-                  (() => {
-                    const t = e.t;
-                    const dur = effDur(t);
-                    const start = clockES(t.date ?? "");
-                    const end = dur ? clockPlusES(t.date ?? "", dur) : "";
-                    return (
-                      <div
-                        key={e.id}
-                        className={`dayblock ${t.status === "Done" ? "done" : ""} ${
-                          overlaps.has(e.id) ? "overlap" : ""
-                        }`}
-                        onClick={() => openTaskSheet(t)}
-                      >
-                        <div className="dayblock-time">
-                          {start}
-                          {end && <span className="dayblock-end">{end}</span>}
-                        </div>
-                        <div className="dayblock-body">
-                          <i className="dot" style={{ background: statusColor(t.status) }} />
-                          <div className="dayblock-main">
-                            <span className="dayblock-title">{t.title}</span>
-                            <div className="dayblock-meta">
-                              {dur ? (
-                                <span className="agenda-time">{fmtMin(dur)}</span>
-                              ) : null}
-                              {overlaps.has(e.id) && (
-                                <span className="overlap-tag">se solapa</span>
-                              )}
-                              <TimerButton kind="task" id={t.id} title={t.title} compact />
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })()
-                )
-              )}
+                ))}
+
+                {isToday && (
+                  <div className="nowline" style={{ top: minToPx(nowMinLocal) }}>
+                    <span className="nowdot" />
+                  </div>
+                )}
+
+                {blocks.map((b) => {
+                  const ln = lanes[b.key] ?? { lane: 0, cols: 1 };
+                  const dragging = gdrag?.id === b.key;
+                  const top = dragging ? gdrag!.topPx : minToPx(b.startMin);
+                  const height = Math.max(GRID_MIN_BLOCK, minToPx(b.durMin)) - 2;
+                  const left = `calc(${GUTTER}px + (100% - ${GUTTER + RIGHTPAD}px) * ${
+                    ln.lane / ln.cols
+                  })`;
+                  const width = `calc((100% - ${GUTTER + RIGHTPAD}px) / ${ln.cols} - 4px)`;
+                  const badge = dragging
+                    ? minToHHMM(snapMin(pxToMin(gdrag!.topPx)))
+                    : null;
+                  return (
+                    <div
+                      key={b.key}
+                      className={`gblock gblock--${b.color} ${b.done ? "done" : ""} ${
+                        b.overlap ? "overlap" : ""
+                      } ${dragging ? "dragging" : ""}`}
+                      style={{ top, height, left, width }}
+                      onPointerDown={(e) =>
+                        startGridPointer(e, {
+                          key: b.key,
+                          kind: b.kind,
+                          id: b.id,
+                          startMin: b.startMin,
+                          durMin: b.durMin,
+                          raw: b.raw,
+                        })
+                      }
+                      onClick={() => {
+                        if (gJustDragged.current) {
+                          gJustDragged.current = false;
+                          return;
+                        }
+                        if (b.kind === "cal") openEventSheet(b.raw as CalEvent);
+                        else if (b.kind === "habit") openHabitSheet(b.raw as Habit);
+                        else openTaskSheet(b.raw as Task);
+                      }}
+                    >
+                      {b.checkable && (
+                        <span
+                          className="gcheck"
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleHabit(b.raw as Habit);
+                          }}
+                        >
+                          <CheckMark />
+                        </span>
+                      )}
+                      {!b.checkable && b.kind === "cal" && <CalGlyph />}
+                      {!b.checkable && b.kind === "task" && (
+                        <i className="dot" style={{ background: statusColor((b.raw as Task).status) }} />
+                      )}
+                      <span className="gblock-main">
+                        <span className="gblock-title">{b.title}</span>
+                        {height >= 32 && (
+                          <span className="gblock-sub">{badge ?? b.sub}</span>
+                        )}
+                      </span>
+                      {badge && height < 32 && <span className="gblock-badge">{badge}</span>}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
 
             <p className="hint">
-              Tus hábitos diarios se acomodan por franja usando su duración, para ver el tiempo
-              real del día. Toca uno para cambiar su hora; arrastra para moverlo.
+              Arrastra cualquier tarjeta para moverla de hora (en el teléfono, mantenla
+              presionada y muévela). Los eventos se guardan en Google Calendar; tareas y
+              hábitos en Notion. Tócala para abrir sus detalles.
             </p>
             </div>
             </div>

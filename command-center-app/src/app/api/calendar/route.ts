@@ -4,9 +4,12 @@ import {
   gcalConfigured,
   createEvent,
   updateEvent,
+  moveEvent,
   deleteEvent,
   type EventInput,
 } from "@/lib/gcal";
+
+const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/;
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_RE = /^\d{2}:\d{2}$/;
@@ -55,6 +58,18 @@ export async function POST(req: Request) {
     }
     const body = await req.json();
     const op = body?.op ?? "create";
+
+    if (op === "move") {
+      if (typeof body?.id !== "string" || !body.id) {
+        return NextResponse.json({ error: "id requerido" }, { status: 400 });
+      }
+      if (!ISO_RE.test(body?.startISO ?? "") || !ISO_RE.test(body?.endISO ?? "")) {
+        return NextResponse.json({ error: "startISO/endISO inválidos" }, { status: 400 });
+      }
+      const tz = typeof body?.tz === "string" && body.tz ? body.tz : "America/New_York";
+      const event = await moveEvent(body.id, body.startISO, body.endISO, tz);
+      return NextResponse.json({ ok: true, event });
+    }
 
     if (op === "delete") {
       if (typeof body?.id !== "string" || !body.id) {
