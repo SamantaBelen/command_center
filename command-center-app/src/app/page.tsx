@@ -616,6 +616,8 @@ export default function Home() {
   // Google Calendar events for the current day / week.
   const [dayEvents, setDayEvents] = useState<CalEvent[]>([]);
   const [weekEvents, setWeekEvents] = useState<CalEvent[]>([]);
+  // While dragging a "Sin hora" card over the grid: the snapped minute to drop at.
+  const [gridDropMin, setGridDropMin] = useState<number | null>(null);
   // Event editor sheet.
   const [editEventId, setEditEventId] = useState<string | null>(null);
   const [evTitle, setEvTitle] = useState("");
@@ -2638,6 +2640,20 @@ export default function Home() {
           const hab = data.habits.find((x) => x.id === id);
           if (hab) saveHabitTime(hab, hhmm);
         };
+        // Drop a "Sin hora" card at an exact grid position → that clock time.
+        const assignFromPool = (id: string, hhmm: string) => {
+          if (!id) return;
+          if (id.startsWith("goal:")) { createBlock(id.slice(5), data.date); return; }
+          const task = data.tasks.find((x) => x.id === id);
+          if (task) { saveTime(task, hhmm); return; }
+          const hab = data.habits.find((x) => x.id === id);
+          if (hab) saveHabitTime(hab, hhmm);
+        };
+        const gridDropMinutes = (clientY: number): number => {
+          const inner = gridInnerRef.current;
+          const y = inner ? clientY - inner.getBoundingClientRect().top : 0;
+          return snapMin(pxToMin(y));
+        };
 
         return (
           <section className="section" style={{ marginTop: 22 }}>
@@ -2736,8 +2752,9 @@ export default function Home() {
                 </div>
               )}
               <p className="hint">
-                Arrastra a una franja (mañana · tarde · noche) para darle hora. Los hábitos
-                no-diarios (Gimnasio, Job Hunting…) viven aquí hasta que les des un momento.
+                Arrástralas a la hora exacta en la grilla, o a una franja (mañana · tarde ·
+                noche) para la hora base. Los hábitos no-diarios (Gimnasio, Job Hunting…)
+                viven aquí hasta que les des un momento.
               </p>
             </div>
 
@@ -2810,7 +2827,28 @@ export default function Home() {
               </div>
             )}
 
-            <div className="daygrid" ref={gridRef}>
+            <div
+              className="daygrid"
+              ref={gridRef}
+              onDragOver={(e) => {
+                if (!dragIdRef.current) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "move";
+                setGridDropMin(gridDropMinutes(e.clientY));
+              }}
+              onDragLeave={(e) => {
+                if (e.target === e.currentTarget) setGridDropMin(null);
+              }}
+              onDrop={(e) => {
+                if (!dragIdRef.current) return;
+                e.preventDefault();
+                const id = e.dataTransfer.getData("text/plain") || dragIdRef.current || "";
+                const hhmm = minToHHMM(gridDropMinutes(e.clientY));
+                setGridDropMin(null);
+                endDrag();
+                assignFromPool(id, hhmm);
+              }}
+            >
               <div
                 className="daygrid-inner"
                 ref={gridInnerRef}
@@ -2827,6 +2865,12 @@ export default function Home() {
                 {isToday && (
                   <div className="nowline" style={{ top: minToPx(nowMinLocal) }}>
                     <span className="nowdot" />
+                  </div>
+                )}
+
+                {gridDropMin != null && (
+                  <div className="drop-indicator" style={{ top: minToPx(gridDropMin) }}>
+                    <span className="drop-indicator-time">{minToHHMM(gridDropMin)}</span>
                   </div>
                 )}
 
