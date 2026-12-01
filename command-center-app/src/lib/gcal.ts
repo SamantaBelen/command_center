@@ -1,4 +1,4 @@
-import { etOffset } from "./planning";
+import { etOffset, tzOffset } from "./planning";
 
 // Google Calendar (read-only) via OAuth. Single-user: a refresh token obtained
 // once (through /api/google/auth) is stored as an env var and used server-side.
@@ -119,12 +119,15 @@ function toGoogleBody(ev: EventInput): any {
 // Events overlapping [startISO, endISO] (inclusive days), Eastern time.
 export async function getCalendarEvents(
   startISO: string,
-  endISO: string
+  endISO: string,
+  tz: string = "America/New_York"
 ): Promise<CalEvent[]> {
   if (!gcalConfigured()) return [];
   const token = await getAccessToken();
-  const timeMin = `${startISO}T00:00:00${etOffset(startISO)}`;
-  const timeMax = `${endISO}T23:59:59${etOffset(endISO)}`;
+  // Window the query in the VIEWER's timezone so late-night events (e.g. a
+  // 10:35pm flight) that cross into the next Eastern day are still returned.
+  const timeMin = `${startISO}T00:00:00${tzOffset(startISO, tz)}`;
+  const timeMax = `${endISO}T23:59:59${tzOffset(endISO, tz)}`;
   const url =
     `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(CALENDAR_ID)}/events` +
     `?singleEvents=true&orderBy=startTime&maxResults=250` +

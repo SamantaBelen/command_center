@@ -38,10 +38,12 @@ export async function GET(req: Request) {
     const url = new URL(req.url);
     const start = url.searchParams.get("start") ?? "";
     const end = url.searchParams.get("end") ?? start;
+    const tzParam = url.searchParams.get("tz");
+    const tz = tzParam && /^[\w+/_-]+$/.test(tzParam) ? tzParam : "America/New_York";
     if (!DATE_RE.test(start) || !DATE_RE.test(end)) {
       return NextResponse.json({ error: "start/end inválidos" }, { status: 400 });
     }
-    const events = await getCalendarEvents(start, end);
+    const events = await getCalendarEvents(start, end, tz);
     return NextResponse.json({ connected: true, events });
   } catch (e: any) {
     return NextResponse.json(
