@@ -412,6 +412,25 @@ function CalGlyph() {
     </svg>
   );
 }
+function RefreshIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path
+        d="M20 11a8 8 0 1 0-.9 4.2"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+      />
+      <path
+        d="M20 4.5V11h-6.3"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 // elapsed seconds → "m:ss" or "h:mm:ss"
 function fmtElapsed(secs: number): string {
   const h = Math.floor(secs / 3600);
@@ -1380,6 +1399,19 @@ export default function Home() {
     else if (view === "semana") loadWeek();
   }
 
+  // Manual refresh (the little button in the header). Covers every view; Viajes
+  // manages its own data, so bump its key to remount and refetch.
+  const [refreshing, setRefreshing] = useState(false);
+  const [viajesKey, setViajesKey] = useState(0);
+  function refreshView() {
+    if (refreshing) return;
+    setRefreshing(true);
+    if (view === "perfil") loadHabits();
+    else if (view === "viajes") setViajesKey((k) => k + 1);
+    else reloadCurrent(); // hoy/dia also refetch calendar via load()
+    setTimeout(() => setRefreshing(false), 800);
+  }
+
   async function setStatus(t: Task, status: string) {
     applyPatch(t.id, { status });
     try {
@@ -1872,7 +1904,11 @@ export default function Home() {
 
   return (
     <>
-      <Header onProfile={() => onNav("perfil")} />
+      <Header
+        onProfile={() => onNav("perfil")}
+        onRefresh={refreshView}
+        refreshing={refreshing}
+      />
 
       {view === "hoy" && (
         <>
@@ -3028,7 +3064,7 @@ export default function Home() {
         );
       })()}
 
-      {view === "viajes" && <ViajesView />}
+      {view === "viajes" && <ViajesView key={viajesKey} />}
 
       {/* add task / event / habit */}
       {(view === "dia" || view === "planear") && fabOpen && (
@@ -3658,7 +3694,15 @@ export default function Home() {
 }
 
 /* ---------- header ---------- */
-function Header({ onProfile }: { onProfile: () => void }) {
+function Header({
+  onProfile,
+  onRefresh,
+  refreshing,
+}: {
+  onProfile: () => void;
+  onRefresh?: () => void;
+  refreshing?: boolean;
+}) {
   return (
     <header className="head">
       <div>
@@ -3668,9 +3712,20 @@ function Header({ onProfile }: { onProfile: () => void }) {
         </h1>
         <p className="subtitle">Pequeños pasos, grandes cambios.</p>
       </div>
-      <button className="avatar" aria-label="Perfil" onClick={onProfile}>
-        <Leaf />
-      </button>
+      <div className="head-actions">
+        {onRefresh && (
+          <button
+            className={`refresh-btn ${refreshing ? "spinning" : ""}`}
+            aria-label="Actualizar"
+            onClick={onRefresh}
+          >
+            <RefreshIcon />
+          </button>
+        )}
+        <button className="avatar" aria-label="Perfil" onClick={onProfile}>
+          <Leaf />
+        </button>
+      </div>
     </header>
   );
 }
