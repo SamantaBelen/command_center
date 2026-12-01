@@ -23,11 +23,12 @@ export function suggestPriority(t: ScoreInput): "High" | "Medium" | "Low" | null
 }
 
 // America/New_York UTC offset (e.g. "-04:00") for a given day (YYYY-MM-DD).
-export function etOffset(dayISO: string): string {
+// UTC offset ("+/-HH:MM") for a given day in any IANA timezone.
+export function tzOffset(dayISO: string, tz: string = "America/New_York"): string {
   const d = new Date(`${dayISO}T12:00:00Z`);
   const name =
     new Intl.DateTimeFormat("en-US", {
-      timeZone: "America/New_York",
+      timeZone: tz,
       timeZoneName: "shortOffset",
     })
       .formatToParts(d)
@@ -37,6 +38,9 @@ export function etOffset(dayISO: string): string {
   const mm = m && m[2] ? parseInt(m[2], 10) : 0;
   const sign = h < 0 ? "-" : "+";
   return `${sign}${String(Math.abs(h)).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+}
+export function etOffset(dayISO: string): string {
+  return tzOffset(dayISO, "America/New_York");
 }
 
 // Build an ISO datetime for HH:MM on a day, anchored to Eastern time.

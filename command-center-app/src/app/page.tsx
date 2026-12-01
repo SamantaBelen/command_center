@@ -962,7 +962,7 @@ export default function Home() {
       }
       const d = await res.json();
       setData(d);
-      fetch(`/api/calendar?start=${d.date}&end=${d.date}`, { cache: "no-store" })
+      fetch(`/api/calendar?start=${d.date}&end=${d.date}&tz=${encodeURIComponent(TZ)}`, { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : { events: [] }))
         .then((j) => setDayEvents(j.events ?? []))
         .catch(() => setDayEvents([]));
@@ -1010,7 +1010,7 @@ export default function Home() {
       if (res.ok) {
         const json = await res.json();
         setPlanData(json);
-        fetch(`/api/calendar?start=${json.weekStart}&end=${json.weekEnd}`, { cache: "no-store" })
+        fetch(`/api/calendar?start=${json.weekStart}&end=${json.weekEnd}&tz=${encodeURIComponent(TZ)}`, { cache: "no-store" })
           .then((r) => (r.ok ? r.json() : { events: [] }))
           .then((j) => setWeekEvents(j.events ?? []))
           .catch(() => setWeekEvents([]));
@@ -1430,13 +1430,13 @@ export default function Home() {
   // --- Google Calendar events: refetch, open editor, save, delete ---
   function reloadCalendar() {
     if (data?.date) {
-      fetch(`/api/calendar?start=${data.date}&end=${data.date}`, { cache: "no-store" })
+      fetch(`/api/calendar?start=${data.date}&end=${data.date}&tz=${encodeURIComponent(TZ)}`, { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : { events: [] }))
         .then((j) => setDayEvents(j.events ?? []))
         .catch(() => {});
     }
     if (planData) {
-      fetch(`/api/calendar?start=${planData.weekStart}&end=${planData.weekEnd}`, {
+      fetch(`/api/calendar?start=${planData.weekStart}&end=${planData.weekEnd}&tz=${encodeURIComponent(TZ)}`, {
         cache: "no-store",
       })
         .then((r) => (r.ok ? r.json() : { events: [] }))
