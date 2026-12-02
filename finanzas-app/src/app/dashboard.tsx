@@ -5,9 +5,27 @@ import type { FinanceData, Recurrente, PersonDebt, PersonDebtItem } from "@/lib/
 import TellerPanel from "./teller-panel";
 
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const MESES_LARGO = [
+  "enero", "febrero", "marzo", "abril", "mayo", "junio",
+  "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+];
 function monthLabel(ym: string): string {
   const [y, m] = ym.split("-").map(Number);
   return `${MESES[(m || 1) - 1]} ${y}`;
+}
+// Current month ("YYYY-MM" and a long label), in Eastern — matches how the
+// server decides "este mes" for recurrentes.
+function currentMonthKey(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+  }).format(new Date());
+}
+function monthLabelLong(ym: string): string {
+  const [y, m] = ym.split("-").map(Number);
+  const name = MESES_LARGO[(m || 1) - 1];
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)} ${y}`;
 }
 const money = (n: number | null | undefined) =>
   (n ?? 0).toLocaleString("es-US", { style: "currency", currency: "USD" });
@@ -39,6 +57,7 @@ export default function Dashboard({ data }: { data: FinanceData }) {
     <main className="fin">
       <header className="fin-head">
         <h1>💰 Finanzas</h1>
+        <span className="fin-month">{monthLabelLong(currentMonthKey())}</span>
       </header>
 
       <nav className="fin-tabs">
@@ -68,7 +87,7 @@ function RecurrentesTab({
     <section className="fin-sec">
       <div className="fin-card fin-sum">
         <div className="fin-sum-top">
-          <span className="fin-label">Cobradas este mes</span>
+          <span className="fin-label">Cobradas en {monthLabelLong(currentMonthKey())}</span>
           <span className="fin-sum-amt">
             {listas} <span className="fin-muted">/ {activas.length}</span>
           </span>
