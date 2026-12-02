@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import type { FinanceData, Recurrente } from "@/lib/notion";
+import type { FinanceData, Recurrente, PersonDebt, PersonDebtItem } from "@/lib/notion";
 import TellerPanel from "./teller-panel";
 
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
@@ -254,27 +254,143 @@ function MesTab({ data }: { data: FinanceData }) {
 }
 
 function DeudasTab({ data }: { data: FinanceData }) {
+  const [people, setPeople] = useState<PersonDebt[]>(data.peopleDebts);
+
+  const totalDebo = useMemo(() => people.reduce((s, p) => s + p.total, 0), [people]);
+  const nombres = useMemo(
+    () => Array.from(new Set(people.map((p) => p.persona))).sort(),
+    [people]
+  );
+
+  // Recompute a person's running total from its items (unpaid only).
+  const withTotals = (items: PersonDebtItem[]) =>
+    items.reduce((s, it) => s + (it.pagado ? 0 : it.monto), 0);
+
+  async function togglePaid(persona: string, item: PersonDebtItem) {
+    const pagado = !item.pagado;
+    setPeople((cur) =>
+      cur.map((p) =>
+        p.persona !== persona
+          ? p
+          : (() => {
+              const items = p.items.map((x) => (x.id === item.id ? { ...x, pagado } : x));
+              return { ...p, items, total: withTotals(items) };
+            })()
+      )
+    );
+    try {
+      const res = await fetch("/api/deuda-persona", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ op: "paid", id: item.id, pagado }),
+      });
+      if (!res.ok) throw new Error();
+    } catch {
+      // revert
+      setPeople((cur) =>
+        cur.map((p) =>
+          p.persona !== persona
+            ? p
+            : (() => {
+                const items = p.items.map((x) =>
+                  x.id === item.id ? { ...x, pagado: item.pagado } : x
+                );
+                return { ...p, items, total: withTotals(items) };
+              })()
+        )
+      );
+    }
+  }
+
+  async function removeItem(persona: string, item: PersonDebtItem) {
+    const snapshot = people;
+    setPeople((cur) =>
+      cur
+        .map((p) =>
+          p.persona !== persona
+            ? p
+            : (() => {
+                const items = p.items.filter((x) => x.id !== item.id);
+                return { ...p, items, total: withTotals(items) };
+              })()
+        )
+        .filter((p) => p.items.length > 0)
+    );
+    try {
+      const res = await fetch("/api/deuda-persona", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ op: "delete", id: item.id }),
+      });
+      if (!res.ok) throw new Error();
+    } catch {
+      setPeople(snapshot);
+    }
+  }
+
+  function addItem(persona: string, concepto: string, monto: number, id: string) {
+    const item: PersonDebtItem = { id, concepto, monto, pagado: false, fecha: null };
+    setPeople((cur) => {
+      const existing = cur.find((p) => p.persona === persona);
+      if (existing) {
+        return cur.map((p) =>
+          p.persona !== persona
+            ? p
+            : { ...p, items: [...p.items, item], total: p.total + monto }
+        );
+      }
+      return [...cur, { persona, total: monto, items: [item] }];
+    });
+  }
+
   return (
     <section className="fin-sec">
-      <h2 className="fin-h2">Deudas</h2>
-      <ul className="fin-list">
-        {data.debts.map((d, i) => (
-          <li key={i} className="fin-card fin-debt">
-            <div className="fin-debt-top">
-              <span className="fin-debt-name">{d.name}</span>
-              {d.priority === "Urgente" && <span className="fin-chip warn">Urgente</span>}
-            </div>
-            <span className="fin-debt-amt">{money(d.saldo ?? d.owed)}</span>
-            {d.owed != null && (
-              <div className="fin-muted fin-small">
-                Original {money(d.owed)}
-                {d.paid ? ` · pagado ${money(d.paid)}` : ""}
-              </div>
-            )}
-          </li>
-        ))}
-        {data.debts.length === 0 && <p className="fin-muted">Sin deudas activas 🎉</p>}
-      </ul>
+      <div className="fin-card fin-sum">
+        <div className="fin-sum-top">
+          <span className="fin-label">Le debo a la gente</span>
+          <span className="fin-sum-amt">{money(totalDebo)}</span>
+        </div>
+        <span className="fin-hint" style={{ marginTop: 2 }}>
+          {people.length} {people.length === 1 ? "persona" : "personas"} · toca un ítem para
+          marcarlo pagado
+        </span>
+      </div>
+
+      {people.map((p) => (
+        <div key={p.persona} className="fin-card fin-pdebt">
+          <div className="fin-pdebt-top">
+            <span className="fin-pdebt-name">{p.persona}</span>
+            <span className="fin-pdebt-amt">{money(p.total)}</span>
+          </div>
+          <ul className="fin-pdebt-items">
+            {p.items.map((it) => (
+              <li key={it.id} className={`fin-pitem ${it.pagado ? "pagado" : ""}`}>
+                <button
+                  className="fin-pitem-main"
+                  onClick={() => togglePaid(p.persona, it)}
+                  title={it.pagado ? "Marcar como pendiente" : "Marcar como pagado"}
+                >
+                  <span className={`fin-check ${it.pagado ? "on" : ""}`}>
+                    {it.pagado ? "✓" : ""}
+                  </span>
+                  <span className="fin-pitem-concepto">{it.concepto}</span>
+                  <span className="fin-pitem-monto">{money(it.monto)}</span>
+                </button>
+                <button
+                  className="fin-pitem-del"
+                  onClick={() => removeItem(p.persona, it)}
+                  aria-label="Borrar"
+                >
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      {people.length === 0 && <p className="fin-muted">No le debes nada a nadie 🎉</p>}
+
+      <AddPersonDebt nombres={nombres} onAdded={addItem} />
 
       <h2 className="fin-h2">Metas de ahorro</h2>
       <ul className="fin-list">
@@ -293,6 +409,107 @@ function DeudasTab({ data }: { data: FinanceData }) {
         {data.savings.length === 0 && <p className="fin-muted">Sin metas activas.</p>}
       </ul>
     </section>
+  );
+}
+
+function AddPersonDebt({
+  nombres,
+  onAdded,
+}: {
+  nombres: string[];
+  onAdded: (persona: string, concepto: string, monto: number, id: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [persona, setPersona] = useState("");
+  const [concepto, setConcepto] = useState("");
+  const [monto, setMonto] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState("");
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const p = persona.trim();
+    const c = concepto.trim();
+    const m = Number(monto);
+    if (!p || !c || !Number.isFinite(m) || m <= 0) {
+      setErr("Completa persona, concepto y monto.");
+      return;
+    }
+    setSaving(true);
+    setErr("");
+    try {
+      const res = await fetch("/api/deuda-persona", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ op: "add", persona: p, concepto: c, monto: m }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error ?? "error");
+      onAdded(p, c, m, data.id);
+      setPersona("");
+      setConcepto("");
+      setMonto("");
+      setOpen(false);
+    } catch (e: any) {
+      setErr(e?.message ?? "error");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!open) {
+    return (
+      <button className="fin-add-btn" onClick={() => setOpen(true)}>
+        ＋ Agregar deuda
+      </button>
+    );
+  }
+  return (
+    <form className="fin-card fin-addform" onSubmit={submit}>
+      <input
+        list="fin-personas"
+        className="fin-input"
+        placeholder="Persona (ej. Mamá)"
+        value={persona}
+        onChange={(e) => setPersona(e.target.value)}
+      />
+      <datalist id="fin-personas">
+        {nombres.map((n) => (
+          <option key={n} value={n} />
+        ))}
+      </datalist>
+      <input
+        className="fin-input"
+        placeholder="¿Qué le debes? (concepto)"
+        value={concepto}
+        onChange={(e) => setConcepto(e.target.value)}
+      />
+      <input
+        className="fin-input"
+        type="number"
+        inputMode="decimal"
+        step="0.01"
+        placeholder="Monto"
+        value={monto}
+        onChange={(e) => setMonto(e.target.value)}
+      />
+      {err && <p className="fin-upload-err">{err}</p>}
+      <div className="fin-addform-actions">
+        <button
+          type="button"
+          className="fin-add-cancel"
+          onClick={() => {
+            setOpen(false);
+            setErr("");
+          }}
+        >
+          Cancelar
+        </button>
+        <button type="submit" className="fin-add-save" disabled={saving}>
+          {saving ? "Guardando…" : "Agregar"}
+        </button>
+      </div>
+    </form>
   );
 }
 

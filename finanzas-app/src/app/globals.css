@@ -254,3 +254,81 @@ html, body {
   padding: 1px 5px;
   border-radius: 5px;
 }
+
+/* deudas a personas */
+.fin-pdebt { display: flex; flex-direction: column; gap: 8px; }
+.fin-pdebt-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.fin-pdebt-name { font-weight: 700; font-size: 16px; }
+.fin-pdebt-amt { font-weight: 700; font-size: 17px; color: var(--burgundy); white-space: nowrap; }
+.fin-pdebt-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.fin-pitem { display: flex; align-items: center; gap: 4px; }
+.fin-pitem-main {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: var(--tile);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 11px;
+  font-family: inherit;
+  font-size: 13.5px;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+.fin-pitem-main:active { transform: scale(0.99); }
+.fin-pitem-concepto { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fin-pitem-monto { font-weight: 600; white-space: nowrap; }
+.fin-pitem.pagado .fin-pitem-concepto,
+.fin-pitem.pagado .fin-pitem-monto {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.fin-pitem.pagado .fin-pitem-main { background: var(--green-bg); border-color: var(--green); }
+.fin-pitem-del {
+  flex: 0 0 auto;
+  width: 26px; height: 26px;
+  border: none; background: none;
+  color: var(--muted); font-size: 20px; line-height: 1;
+  cursor: pointer; border-radius: 8px;
+}
+.fin-pitem-del:hover { color: var(--red); background: var(--red-bg); }
+
+/* add form */
+.fin-add-btn {
+  width: 100%;
+  background: var(--card);
+  border: 1.5px dashed var(--burgundy);
+  color: var(--burgundy);
+  border-radius: 14px;
+  padding: 12px;
+  font-size: 14.5px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+}
+.fin-add-btn:active { transform: scale(0.99); }
+.fin-addform { display: flex; flex-direction: column; gap: 9px; }
+.fin-input {
+  background: var(--tile);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 11px 12px;
+  font-size: 15px;
+  font-family: inherit;
+  color: var(--ink);
+}
+.fin-input:focus { outline: none; border-color: var(--burgundy); }
+.fin-addform-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.fin-add-cancel {
+  background: none; border: none; color: var(--muted);
+  font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; padding: 8px 12px;
+}
+.fin-add-save {
+  background: var(--burgundy); color: #fff; border: none;
+  border-radius: 10px; padding: 9px 18px;
+  font-size: 14px; font-weight: 600; font-family: inherit; cursor: pointer;
+}
+.fin-add-save:disabled { opacity: 0.6; }

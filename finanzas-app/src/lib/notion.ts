@@ -7,6 +7,8 @@ const BALANCES_DB = process.env.NOTION_BALANCES_DB ?? "2dfcd460fcf645f2ba46e4125
 const RECURRENTES_DB = process.env.NOTION_RECURRENTES_DB ?? "e620040c92ab4a6480c84e82bcc0557e";
 const DEBTS_DB = process.env.NOTION_DEBTS_DB ?? "f786f33e24e64f52b5345970ecf83de3";
 const SAVINGS_DB = process.env.NOTION_SAVINGS_DB ?? "88ad297b1bb94844b162cf5ff8ec6899";
+const PEOPLE_DEBTS_DB =
+  process.env.NOTION_PEOPLE_DEBTS_DB ?? "42a2cd384e9781e3b2aaec46c43508c6";
 
 // ---- property readers -------------------------------------------------------
 function txt(p: any): string {
@@ -123,7 +125,18 @@ export type FinanceData = {
   };
   debts: Debt[];
   savings: SavingsGoal[];
+  peopleDebts: PersonDebt[];
 };
+
+// Personal debts: who I owe, itemized by what I owe them.
+export type PersonDebtItem = {
+  id: string;
+  concepto: string;
+  monto: number;
+  pagado: boolean;
+  fecha: string | null;
+};
+export type PersonDebt = { persona: string; total: number; items: PersonDebtItem[] };
 
 // ---- fetchers ---------------------------------------------------------------
 function ym(dateStr: string | null): string | null {
@@ -256,15 +269,73 @@ async function getSavings(): Promise<SavingsGoal[]> {
     .sort((a, b) => b.pct - a.pct);
 }
 
+async function getPeopleDebts(): Promise<PersonDebt[]> {
+  const rows = await queryAll(PEOPLE_DEBTS_DB);
+  const byPerson = new Map<string, PersonDebt>();
+  for (const p of rows) {
+    const pr = p.properties ?? {};
+    const persona = sel(pr.Persona) ?? "Sin nombre";
+    const item: PersonDebtItem = {
+      id: p.id,
+      concepto: txt(pr.Concepto) || "—",
+      monto: num(pr.Monto) ?? 0,
+      pagado: !!pr.Pagado?.checkbox,
+      fecha: dstart(pr.Fecha),
+    };
+    let g = byPerson.get(persona);
+    if (!g) {
+      g = { persona, total: 0, items: [] };
+      byPerson.set(persona, g);
+    }
+    g.items.push(item);
+    if (!item.pagado) g.total += item.monto;
+  }
+  const out = [...byPerson.values()];
+  out.forEach((g) =>
+    g.items.sort((a, b) => Number(a.pagado) - Number(b.pagado) || b.monto - a.monto)
+  );
+  // People I still owe something go first, then by amount.
+  return out.sort((a, b) => b.total - a.total || a.persona.localeCompare(b.persona));
+}
+
 export async function getFinanceData(): Promise<FinanceData> {
-  const [budget, balances, recurrentes, debts, savings] = await Promise.all([
+  const [budget, balances, recurrentes, debts, savings, peopleDebts] = await Promise.all([
     getBudget(),
     getBalances(),
     getRecurrentes(),
     getDebts(),
     getSavings(),
+    getPeopleDebts(),
   ]);
-  return { budget, balances, recurrentes, debts, savings };
+  return { budget, balances, recurrentes, debts, savings, peopleDebts };
+}
+
+// Add a debt item owed to a person. Returns the new page id.
+export async function addPersonDebt(input: {
+  persona: string;
+  concepto: string;
+  monto: number;
+  fecha?: string | null;
+}): Promise<string> {
+  const res: any = await notion.pages.create({
+    parent: { database_id: PEOPLE_DEBTS_DB },
+    properties: {
+      Concepto: { title: [{ text: { content: input.concepto } }] },
+      Persona: { select: { name: input.persona } },
+      Monto: { number: input.monto },
+      Pagado: { checkbox: false },
+      ...(input.fecha ? { Fecha: { date: { start: input.fecha } } } : {}),
+    },
+  });
+  return res.id as string;
+}
+
+export async function setPersonDebtPaid(id: string, pagado: boolean): Promise<void> {
+  await notion.pages.update({ page_id: id, properties: { Pagado: { checkbox: pagado } } });
+}
+
+export async function deletePersonDebt(id: string): Promise<void> {
+  await notion.pages.update({ page_id: id, archived: true });
 }
 
 // Mark a recurrente as charged this month (or clear it). Sets "Último cobro".
