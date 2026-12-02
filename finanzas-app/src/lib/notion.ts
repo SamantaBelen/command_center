@@ -270,7 +270,14 @@ async function getSavings(): Promise<SavingsGoal[]> {
 }
 
 async function getPeopleDebts(): Promise<PersonDebt[]> {
-  const rows = await queryAll(PEOPLE_DEBTS_DB);
+  let rows: any[];
+  try {
+    rows = await queryAll(PEOPLE_DEBTS_DB);
+  } catch {
+    // DB not shared with the integration yet (or missing) — don't break the
+    // whole finances page; just show no people-debts until it's connected.
+    return [];
+  }
   const byPerson = new Map<string, PersonDebt>();
   for (const p of rows) {
     const pr = p.properties ?? {};
