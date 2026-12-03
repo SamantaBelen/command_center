@@ -59,6 +59,9 @@ export default function TellerPanel() {
       const tc = window.TellerConnect.setup({
         applicationId: appId,
         environment: env,
+        // Which Teller APIs the enrollment's token can reach. We read charges to
+        // mark recurrentes, so we need transactions (+ balance for context).
+        products: ["transactions", "balance"],
         onSuccess: (enrollment: any) => {
           setToken(enrollment?.accessToken ?? null);
           setInst(enrollment?.enrollment?.institution?.name ?? "tu banco");
