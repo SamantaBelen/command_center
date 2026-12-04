@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import type { FinanceData, Recurrente, PersonDebt, PersonDebtItem } from "@/lib/notion";
-import TellerPanel from "./teller-panel";
+import PlaidPanel from "./plaid-panel";
 
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const MESES_LARGO = [
@@ -99,7 +99,7 @@ function RecurrentesTab({
       </div>
 
       <div className="fin-banks">
-        <TellerPanel />
+        <PlaidPanel />
         <UploadActivity />
       </div>
 

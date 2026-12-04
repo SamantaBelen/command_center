@@ -1,16 +1,15 @@
 import { NextResponse } from "next/server";
-import { syncTeller } from "@/lib/teller";
+import { syncPlaid } from "@/lib/plaid";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-// Called two ways:
-//  - from the app (button) with the auth cookie, OR
-//  - from automation with header x-sync-key === SYNC_SECRET (middleware bypass).
+// Called from the app (button, with the auth cookie) or from automation
+// (header x-sync-key === SYNC_SECRET, allowed through by the middleware).
 export async function POST() {
   try {
-    const summary = await syncTeller();
+    const summary = await syncPlaid();
     return NextResponse.json({ ok: true, summary });
   } catch (e: any) {
     return NextResponse.json({ error: e?.message ?? "error" }, { status: 500 });

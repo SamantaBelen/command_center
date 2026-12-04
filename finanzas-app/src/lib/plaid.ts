@@ -1,0 +1,200 @@
+import {
+  currentMonthKey,
+  getRecurrentesRaw,
+  markRecurrenteCobrado,
+  type Recurrente,
+} from "./notion";
+
+// Plaid REST API. Auth = client_id + secret in the JSON body (no certificates).
+// Sandbox for testing; production for real data (development was deprecated).
+const ENV = process.env.PLAID_ENV ?? "sandbox";
+const BASE =
+  ENV === "production" ? "https://production.plaid.com" : "https://sandbox.plaid.com";
+const CLIENT_ID = process.env.PLAID_CLIENT_ID;
+const SECRET = process.env.PLAID_SECRET;
+
+async function plaidPost<T>(path: string, body: any): Promise<T> {
+  if (!CLIENT_ID || !SECRET) throw new Error("PLAID_CLIENT_ID / PLAID_SECRET no configurados");
+  const res = await fetch(`${BASE}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ client_id: CLIENT_ID, secret: SECRET, ...body }),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(
+      (json as any)?.error_message || (json as any)?.error_code || `Plaid ${res.status}`
+    );
+  }
+  return json as T;
+}
+
+// ---- Link / enrollment ------------------------------------------------------
+export async function createLinkToken(): Promise<string> {
+  const json = await plaidPost<any>("/link/token/create", {
+    client_name: "Finanzas",
+    language: "es",
+    country_codes: ["US"],
+    user: { client_user_id: "samanta" },
+    products: ["transactions"],
+  });
+  return json.link_token as string;
+}
+
+export async function exchangePublicToken(publicToken: string): Promise<string> {
+  const json = await plaidPost<any>("/item/public_token/exchange", {
+    public_token: publicToken,
+  });
+  return json.access_token as string;
+}
+
+// ---- transactions -----------------------------------------------------------
+type PlaidTxn = {
+  transaction_id: string;
+  account_id: string;
+  date: string; // YYYY-MM-DD
+  name: string;
+  merchant_name?: string | null;
+  amount: number; // POSITIVE = money out (a charge) in Plaid
+};
+
+function accessToken(): string {
+  const t = process.env.PLAID_ACCESS_TOKEN;
+  if (!t) throw new Error("PLAID_ACCESS_TOKEN no configurado (conecta el banco primero)");
+  return t;
+}
+
+function todayET(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
+async function getMonthCharges(): Promise<{ charges: PlaidTxn[]; accounts: number }> {
+  const month = currentMonthKey(); // YYYY-MM
+  const start = `${month}-01`;
+  const end = todayET();
+  const token = accessToken();
+  const all: PlaidTxn[] = [];
+  let offset = 0;
+  // paginate (500/page) until we've pulled every transaction in the window
+  for (let guard = 0; guard < 20; guard++) {
+    const json = await plaidPost<any>("/transactions/get", {
+      access_token: token,
+      start_date: start,
+      end_date: end,
+      options: { count: 500, offset },
+    });
+    const txns: PlaidTxn[] = json.transactions ?? [];
+    all.push(...txns);
+    const total = json.total_transactions ?? all.length;
+    offset += txns.length;
+    if (txns.length === 0 || offset >= total) break;
+  }
+  // charges = money out = positive amount in Plaid
+  return { charges: all.filter((t) => Number(t.amount) > 0), accounts: countAccounts(all) };
+}
+
+function countAccounts(txns: PlaidTxn[]): number {
+  return new Set(txns.map((t) => t.account_id)).size;
+}
+
+// ---- matching helpers -------------------------------------------------------
+function norm(s: string): string {
+  return s
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+const STOP = new Set([
+  "de", "del", "la", "el", "los", "las", "y", "the", "inc", "llc", "com",
+  "app", "mensual", "anual", "pago", "cargo", "wf", "en",
+]);
+function tokens(name: string): string[] {
+  return norm(name).split(" ").filter((t) => t.length >= 3 && !STOP.has(t));
+}
+function txnText(t: PlaidTxn): string {
+  return norm(`${t.name ?? ""} ${t.merchant_name ?? ""}`);
+}
+function amountMatch(expected: number | null, amt: number): boolean {
+  if (expected == null) return false;
+  return Math.abs(amt - expected) <= Math.max(0.75, expected * 0.02);
+}
+
+// ---- sync -------------------------------------------------------------------
+export type SyncMarcada = { name: string; amount: number; date: string; via: "monto" | "nombre" };
+export type SyncSummary = {
+  cuentas: number;
+  transacciones: number;
+  marcadas: SyncMarcada[];
+  yaEstaban: number;
+  pendientes: string[];
+  alertas: { name: string; amount: number; date: string }[];
+};
+
+export async function syncPlaid(): Promise<SyncSummary> {
+  const { charges, accounts } = await getMonthCharges();
+  const recs: Recurrente[] = await getRecurrentesRaw();
+  const activas = recs.filter((r) => r.estado === "Activa");
+  const canceladas = recs.filter((r) => r.estado === "Cancelada");
+
+  const used = new Set<string>();
+  const marcadas: SyncMarcada[] = [];
+  const pendientes: string[] = [];
+  let yaEstaban = 0;
+
+  for (const r of activas) {
+    if (r.listoMes) {
+      yaEstaban++;
+      continue;
+    }
+    const rtoks = tokens(r.name);
+    const cands = charges.filter((t) => !used.has(t.transaction_id));
+
+    let match = cands.find((t) => amountMatch(r.monto, Math.abs(Number(t.amount))));
+    let via: "monto" | "nombre" = "monto";
+    if (!match && rtoks.length) {
+      match = cands.find((t) => {
+        const tt = txnText(t);
+        return rtoks.some((tok) => tt.includes(tok));
+      });
+      if (match) via = "nombre";
+    }
+
+    if (match) {
+      used.add(match.transaction_id);
+      const amt = Math.abs(Number(match.amount));
+      await markRecurrenteCobrado(r.id, match.date, amt);
+      marcadas.push({ name: r.name, amount: amt, date: match.date, via });
+    } else {
+      pendientes.push(r.name);
+    }
+  }
+
+  const alertas: SyncSummary["alertas"] = [];
+  for (const c of canceladas) {
+    const ctoks = tokens(c.name);
+    const hit = charges.find((t) => {
+      if (used.has(t.transaction_id)) return false;
+      const amt = Math.abs(Number(t.amount));
+      const byAmt = amountMatch(c.monto, amt);
+      const byName = ctoks.length > 0 && ctoks.some((tok) => txnText(t).includes(tok));
+      return byAmt || byName;
+    });
+    if (hit) alertas.push({ name: c.name, amount: Math.abs(Number(hit.amount)), date: hit.date });
+  }
+
+  return {
+    cuentas: accounts,
+    transacciones: charges.length,
+    marcadas,
+    yaEstaban,
+    pendientes,
+    alertas,
+  };
+}

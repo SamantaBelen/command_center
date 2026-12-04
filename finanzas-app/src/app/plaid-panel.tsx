@@ -4,26 +4,26 @@ import { useState } from "react";
 
 declare global {
   interface Window {
-    TellerConnect?: any;
+    Plaid?: any;
   }
 }
 
-const SCRIPT = "https://cdn.teller.io/connect/connect.js";
+const SCRIPT = "https://cdn.plaid.com/link/v2/stable/link-initialize.js";
 
-function loadConnect(): Promise<void> {
+function loadPlaid(): Promise<void> {
   return new Promise((resolve, reject) => {
     if (typeof window === "undefined") return reject(new Error("sin window"));
-    if (window.TellerConnect) return resolve();
+    if (window.Plaid) return resolve();
     const existing = document.querySelector(`script[src="${SCRIPT}"]`);
     if (existing) {
       existing.addEventListener("load", () => resolve());
-      existing.addEventListener("error", () => reject(new Error("No se pudo cargar Teller Connect")));
+      existing.addEventListener("error", () => reject(new Error("No se pudo cargar Plaid")));
       return;
     }
     const s = document.createElement("script");
     s.src = SCRIPT;
     s.onload = () => resolve();
-    s.onerror = () => reject(new Error("No se pudo cargar Teller Connect"));
+    s.onerror = () => reject(new Error("No se pudo cargar Plaid"));
     document.body.appendChild(s);
   });
 }
@@ -37,40 +37,47 @@ type Summary = {
   alertas: { name: string; amount: number; date: string }[];
 };
 
-export default function TellerPanel() {
-  const appId = process.env.NEXT_PUBLIC_TELLER_APP_ID;
-  const env = process.env.NEXT_PUBLIC_TELLER_ENV ?? "sandbox";
-
+export default function PlaidPanel() {
   const [open, setOpen] = useState(false);
   const [token, setToken] = useState<string | null>(null);
-  const [inst, setInst] = useState("");
+  const [connecting, setConnecting] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [result, setResult] = useState<Summary | null>(null);
   const [err, setErr] = useState("");
 
   async function connect() {
     setErr("");
-    if (!appId) {
-      setErr("Falta NEXT_PUBLIC_TELLER_APP_ID en el entorno de Vercel.");
-      return;
-    }
+    setConnecting(true);
     try {
-      await loadConnect();
-      const tc = window.TellerConnect.setup({
-        applicationId: appId,
-        environment: env,
-        // Which Teller APIs the enrollment's token can reach. We read charges to
-        // mark recurrentes, so we need transactions (+ balance for context).
-        products: ["transactions", "balance"],
-        onSuccess: (enrollment: any) => {
-          setToken(enrollment?.accessToken ?? null);
-          setInst(enrollment?.enrollment?.institution?.name ?? "tu banco");
+      const r = await fetch("/api/plaid/link-token");
+      const d = await r.json();
+      if (!r.ok) throw new Error(d?.error ?? "No se pudo iniciar Plaid");
+      await loadPlaid();
+      const handler = window.Plaid.create({
+        token: d.link_token,
+        onSuccess: async (public_token: string) => {
+          try {
+            const ex = await fetch("/api/plaid/exchange", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ public_token }),
+            });
+            const data = await ex.json();
+            if (!ex.ok) throw new Error(data?.error ?? "error");
+            setToken(data.access_token);
+          } catch (e: any) {
+            setErr(e?.message ?? "error al intercambiar el token");
+          }
         },
-        onFailure: (f: any) => setErr(`Teller Connect falló: ${f?.message ?? ""}`),
+        onExit: (e: any) => {
+          if (e) setErr(e?.error_message ?? e?.display_message ?? "Conexión cancelada");
+        },
       });
-      tc.open();
+      handler.open();
     } catch (e: any) {
       setErr(e?.message ?? "error");
+    } finally {
+      setConnecting(false);
     }
   }
 
@@ -79,11 +86,10 @@ export default function TellerPanel() {
     setErr("");
     setResult(null);
     try {
-      const res = await fetch("/api/teller/sync", { method: "POST" });
+      const res = await fetch("/api/plaid/sync", { method: "POST" });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error ?? "error");
       setResult(data.summary as Summary);
-      // give her a moment to read the summary, then reload so the list recolors
       setTimeout(() => location.reload(), 3500);
     } catch (e: any) {
       setErr(e?.message ?? "error");
@@ -119,14 +125,14 @@ export default function TellerPanel() {
 
       {open && (
         <div className="fin-teller-conn">
-          <button className="fin-upload-btn" onClick={connect}>
-            🔗 Abrir Teller Connect
+          <button className="fin-upload-btn" onClick={connect} disabled={connecting}>
+            {connecting ? "Abriendo…" : "🔗 Conectar banco con Plaid"}
           </button>
           {token && (
             <div className="fin-teller-token">
-              <p className="fin-upload-ok">Conectado a {inst} ✓</p>
+              <p className="fin-upload-ok">Banco conectado ✓</p>
               <p className="fin-hint">
-                Copia este token y pégalo en Vercel como <code>TELLER_ACCESS_TOKEN</code>, luego
+                Copia este token y pégalo en Vercel como <code>PLAID_ACCESS_TOKEN</code>, luego
                 haz redeploy:
               </p>
               <code className="fin-teller-code">{token}</code>
