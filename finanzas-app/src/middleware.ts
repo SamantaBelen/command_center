@@ -7,9 +7,9 @@ export const config = {
 };
 
 export async function middleware(req: NextRequest) {
-  // Automation bypass: a scheduled task / routine can POST the Teller sync with
+  // Automation bypass: a scheduled task / routine can POST the Plaid sync with
   // a shared secret header instead of the login cookie.
-  if (req.nextUrl.pathname === "/api/teller/sync") {
+  if (req.nextUrl.pathname === "/api/plaid/sync") {
     const secret = process.env.SYNC_SECRET;
     if (secret && req.headers.get("x-sync-key") === secret) {
       return NextResponse.next();
