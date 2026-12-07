@@ -121,8 +121,27 @@ function HomeTab({
   const aporteEsteMes = savings.reduce((s, g) => s + (g.aporteMes ?? 0), 0);
   const nMetasMes = savings.filter((g) => (g.aporteMes ?? 0) > 0).length;
 
+  // Total del mes = recurrentes + deudas marcadas + aportes de metas.
+  const planTotal = totalMes + marcadoTotal + aporteEsteMes;
+  const pagadoTotal = pagadoMes + pagadoMarcado; // las metas aún no tienen "pagado"
+  const faltaTotal = faltanMes + deudasFaltan + aporteEsteMes;
+
   return (
     <section className="fin-sec">
+      {/* Total del mes (destacado) */}
+      <div className="fin-card fin-home-card fin-home-total">
+        <div className="fin-home-card-top">
+          <span className="fin-home-card-title">💰 Total este mes</span>
+        </div>
+        <div className="fin-home-card-amt">
+          {money(faltaTotal)} <span className="fin-muted">a pagar</span>
+        </div>
+        <Bar pct={planTotal ? (pagadoTotal / planTotal) * 100 : 0} />
+        <span className="fin-hint" style={{ marginTop: 6 }}>
+          cubierto {money(pagadoTotal)} de {money(planTotal)}
+        </span>
+      </div>
+
       {/* Recurrentes */}
       <button className="fin-card fin-home-card" onClick={() => onGo("recurrentes")}>
         <div className="fin-home-card-top">

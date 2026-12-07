@@ -450,3 +450,17 @@ html, body {
   text-align: right;
 }
 .fin-goal-mes-input input:focus { outline: none; }
+
+/* Inicio: tarjeta destacada del total del mes (otro color) */
+.fin-home-total {
+  background: var(--burgundy);
+  border: none;
+  color: #fff;
+}
+.fin-home-total .fin-home-card-title,
+.fin-home-total .fin-home-card-amt { color: #fff; }
+.fin-home-total .fin-home-card-amt .fin-muted { color: rgba(255, 255, 255, 0.72); }
+.fin-home-total .fin-hint { color: rgba(255, 255, 255, 0.82); }
+.fin-home-total .fin-bar { background: rgba(255, 255, 255, 0.25); }
+.fin-home-total .fin-bar-fill,
+.fin-home-total .fin-bar-fill.gold { background: #fff; }
