@@ -36,7 +36,7 @@ function monthLabelLong(ym: string): string {
 const money = (n: number | null | undefined) =>
   (n ?? 0).toLocaleString("es-US", { style: "currency", currency: "USD" });
 
-type Tab = "inicio" | "mes" | "recurrentes" | "deudas";
+type Tab = "inicio" | "recurrentes" | "deudas";
 
 export default function Dashboard({ data }: { data: FinanceData }) {
   const [tab, setTab] = useState<Tab>("inicio");
@@ -71,7 +71,6 @@ export default function Dashboard({ data }: { data: FinanceData }) {
       <nav className="fin-tabs">
         <button className={tab === "inicio" ? "on" : ""} onClick={() => setTab("inicio")}>Inicio</button>
         <button className={tab === "recurrentes" ? "on" : ""} onClick={() => setTab("recurrentes")}>Recurrentes</button>
-        <button className={tab === "mes" ? "on" : ""} onClick={() => setTab("mes")}>Mes</button>
         <button className={tab === "deudas" ? "on" : ""} onClick={() => setTab("deudas")}>Deudas</button>
       </nav>
 
@@ -79,7 +78,6 @@ export default function Dashboard({ data }: { data: FinanceData }) {
         <HomeTab recs={recs} people={people} savings={savings} onGo={setTab} />
       )}
       {tab === "recurrentes" && <RecurrentesTab recs={recs} onToggle={toggleRec} />}
-      {tab === "mes" && <MesTab data={data} />}
       {tab === "deudas" && (
         <DeudasTab
           people={people}
