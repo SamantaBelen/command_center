@@ -80,21 +80,26 @@ function RecurrentesTab({
   recs: FinanceData["recurrentes"];
   onToggle: (r: Recurrente) => void;
 }) {
-  const activas = useMemo(() => [...recs.mensual, ...recs.anual], [recs]);
-  const listas = activas.filter((r) => r.listoMes).length;
+  // Cuánto de lo que debo cada mes (fijo mensual) ya está pagado, en dólares.
+  const totalMes = recs.totalMensual;
+  const pagadoMes = useMemo(
+    () => recs.mensual.filter((r) => r.listoMes).reduce((s, r) => s + (r.monto ?? 0), 0),
+    [recs]
+  );
+  const listasMes = recs.mensual.filter((r) => r.listoMes).length;
 
   return (
     <section className="fin-sec">
       <div className="fin-card fin-sum">
         <div className="fin-sum-top">
-          <span className="fin-label">Cobradas en {monthLabelLong(currentMonthKey())}</span>
+          <span className="fin-label">Pagado en {monthLabelLong(currentMonthKey())}</span>
           <span className="fin-sum-amt">
-            {listas} <span className="fin-muted">/ {activas.length}</span>
+            {money(pagadoMes)} <span className="fin-muted">/ {money(totalMes)}</span>
           </span>
         </div>
-        <Bar pct={activas.length ? (listas / activas.length) * 100 : 0} tone="gold" />
+        <Bar pct={totalMes ? (pagadoMes / totalMes) * 100 : 0} tone="gold" />
         <span className="fin-hint" style={{ marginTop: 2 }}>
-          Fijo mensual: {money(recs.totalMensual)} · toca una para marcarla ✓
+          {listasMes} de {recs.mensual.length} mensuales · faltan {money(Math.max(0, totalMes - pagadoMes))} · toca una para marcarla ✓
         </span>
       </div>
 
