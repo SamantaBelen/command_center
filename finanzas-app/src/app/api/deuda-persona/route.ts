@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
-import { addPersonDebt, setPersonDebtPaid, deletePersonDebt } from "@/lib/notion";
+import {
+  addPersonDebt,
+  setPersonDebtPaid,
+  setPersonDebtEsteMes,
+  deletePersonDebt,
+} from "@/lib/notion";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,6 +35,14 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: "id requerido" }, { status: 400 });
       }
       await setPersonDebtPaid(body.id, Boolean(body.pagado));
+      return NextResponse.json({ ok: true });
+    }
+
+    if (op === "mes") {
+      if (typeof body?.id !== "string" || !body.id) {
+        return NextResponse.json({ error: "id requerido" }, { status: 400 });
+      }
+      await setPersonDebtEsteMes(body.id, Boolean(body.esteMes));
       return NextResponse.json({ ok: true });
     }
 

@@ -1,7 +1,13 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import type { FinanceData, Recurrente, PersonDebt, PersonDebtItem } from "@/lib/notion";
+import type {
+  FinanceData,
+  Recurrente,
+  PersonDebt,
+  PersonDebtItem,
+  SavingsGoal,
+} from "@/lib/notion";
 import PlaidPanel from "./plaid-panel";
 
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
@@ -35,6 +41,8 @@ type Tab = "inicio" | "mes" | "recurrentes" | "deudas";
 export default function Dashboard({ data }: { data: FinanceData }) {
   const [tab, setTab] = useState<Tab>("inicio");
   const [recs, setRecs] = useState(data.recurrentes);
+  const [people, setPeople] = useState<PersonDebt[]>(data.peopleDebts);
+  const [savings, setSavings] = useState<SavingsGoal[]>(data.savings);
 
   async function toggleRec(r: Recurrente) {
     const done = !r.listoMes;
@@ -67,21 +75,32 @@ export default function Dashboard({ data }: { data: FinanceData }) {
         <button className={tab === "deudas" ? "on" : ""} onClick={() => setTab("deudas")}>Deudas</button>
       </nav>
 
-      {tab === "inicio" && <HomeTab data={data} recs={recs} onGo={setTab} />}
+      {tab === "inicio" && (
+        <HomeTab recs={recs} people={people} savings={savings} onGo={setTab} />
+      )}
       {tab === "recurrentes" && <RecurrentesTab recs={recs} onToggle={toggleRec} />}
       {tab === "mes" && <MesTab data={data} />}
-      {tab === "deudas" && <DeudasTab data={data} />}
+      {tab === "deudas" && (
+        <DeudasTab
+          people={people}
+          setPeople={setPeople}
+          savings={savings}
+          setSavings={setSavings}
+        />
+      )}
     </main>
   );
 }
 
 function HomeTab({
-  data,
   recs,
+  people,
+  savings,
   onGo,
 }: {
-  data: FinanceData;
   recs: FinanceData["recurrentes"];
+  people: PersonDebt[];
+  savings: SavingsGoal[];
   onGo: (t: Tab) => void;
 }) {
   const mes = monthLabelLong(currentMonthKey());
@@ -92,28 +111,33 @@ function HomeTab({
   const faltanMes = Math.max(0, totalMes - pagadoMes);
   const listasMes = recs.mensual.filter((r) => r.listoMes).length;
 
-  // Deudas a personas
-  const totalDeudas = data.peopleDebts.reduce((s, p) => s + p.total, 0);
-  const nPersonas = data.peopleDebts.filter((p) => p.total > 0).length;
+  // Deudas: solo las marcadas "este mes" y que no estén pagadas.
+  const items = people.flatMap((p) => p.items);
+  const deudasEsteMes = items
+    .filter((it) => it.esteMes && !it.pagado)
+    .reduce((s, it) => s + it.monto, 0);
+  const nEsteMes = items.filter((it) => it.esteMes && !it.pagado).length;
+  const totalDeudas = people.reduce((s, p) => s + p.total, 0);
 
-  // Metas de ahorro
-  const metas = data.savings;
-  const ahorrado = metas.reduce((s, g) => s + (g.current ?? 0), 0);
-  const metaTotal = metas.reduce((s, g) => s + (g.target ?? 0), 0);
+  // Metas: solo el aporte planeado para este mes.
+  const aporteEsteMes = savings.reduce((s, g) => s + (g.aporteMes ?? 0), 0);
+  const nMetasMes = savings.filter((g) => (g.aporteMes ?? 0) > 0).length;
+
+  const totalPagarMes = faltanMes + deudasEsteMes + aporteEsteMes;
 
   return (
     <section className="fin-sec">
       {/* Summary */}
       <div className="fin-card fin-home-sum">
-        <span className="fin-label">Resumen · {mes}</span>
+        <span className="fin-label">Por pagar este mes · {mes}</span>
         <div className="fin-home-stats">
           <div className="fin-home-stat">
-            <span className="fin-home-stat-amt">{money(faltanMes)}</span>
-            <span className="fin-home-stat-lbl">por pagar este mes</span>
+            <span className="fin-home-stat-amt">{money(totalPagarMes)}</span>
+            <span className="fin-home-stat-lbl">total a cubrir este mes</span>
           </div>
           <div className="fin-home-stat">
-            <span className="fin-home-stat-amt">{money(totalDeudas)}</span>
-            <span className="fin-home-stat-lbl">le debo a la gente</span>
+            <span className="fin-home-stat-amt">{money(faltanMes)}</span>
+            <span className="fin-home-stat-lbl">recurrentes por pagar</span>
           </div>
         </div>
       </div>
@@ -133,39 +157,36 @@ function HomeTab({
         </span>
       </button>
 
-      {/* Deudas a personas */}
+      {/* Deudas este mes */}
       <button className="fin-card fin-home-card" onClick={() => onGo("deudas")}>
         <div className="fin-home-card-top">
-          <span className="fin-home-card-title">🧾 Deudas a personas</span>
+          <span className="fin-home-card-title">🧾 Deudas este mes</span>
           <span className="fin-home-chev">›</span>
         </div>
-        <div className="fin-home-card-amt">{money(totalDeudas)}</div>
+        <div className="fin-home-card-amt">{money(deudasEsteMes)}</div>
         <span className="fin-hint" style={{ marginTop: 6 }}>
-          {totalDeudas > 0
-            ? `${nPersonas} ${nPersonas === 1 ? "persona" : "personas"}`
+          {nEsteMes > 0
+            ? `${nEsteMes} ${nEsteMes === 1 ? "deuda marcada" : "deudas marcadas"} · de ${money(totalDeudas)} en total`
+            : totalDeudas > 0
+            ? `Marca cuáles pagar este mes · ${money(totalDeudas)} en total`
             : "No le debes nada a nadie 🎉"}
         </span>
       </button>
 
-      {/* Metas de ahorro */}
+      {/* Metas este mes */}
       <button className="fin-card fin-home-card" onClick={() => onGo("deudas")}>
         <div className="fin-home-card-top">
-          <span className="fin-home-card-title">🎯 Metas de ahorro</span>
+          <span className="fin-home-card-title">🎯 Metas este mes</span>
           <span className="fin-home-chev">›</span>
         </div>
-        {metas.length > 0 ? (
-          <>
-            <div className="fin-home-card-amt">
-              {money(ahorrado)} <span className="fin-muted">/ {money(metaTotal)}</span>
-            </div>
-            <Bar pct={metaTotal ? (ahorrado / metaTotal) * 100 : 0} tone="gold" />
-            <span className="fin-hint" style={{ marginTop: 6 }}>
-              {metas.length} {metas.length === 1 ? "meta" : "metas"}
-            </span>
-          </>
-        ) : (
-          <span className="fin-hint" style={{ marginTop: 2 }}>Sin metas activas.</span>
-        )}
+        <div className="fin-home-card-amt">{money(aporteEsteMes)}</div>
+        <span className="fin-hint" style={{ marginTop: 6 }}>
+          {savings.length === 0
+            ? "Sin metas activas."
+            : nMetasMes > 0
+            ? `aporte planeado para ${nMetasMes} ${nMetasMes === 1 ? "meta" : "metas"}`
+            : "Pon cuánto aportar este mes en cada meta"}
+        </span>
       </button>
     </section>
   );
@@ -376,52 +397,73 @@ function MesTab({ data }: { data: FinanceData }) {
   );
 }
 
-function DeudasTab({ data }: { data: FinanceData }) {
-  const [people, setPeople] = useState<PersonDebt[]>(data.peopleDebts);
-
+function DeudasTab({
+  people,
+  setPeople,
+  savings,
+  setSavings,
+}: {
+  people: PersonDebt[];
+  setPeople: React.Dispatch<React.SetStateAction<PersonDebt[]>>;
+  savings: SavingsGoal[];
+  setSavings: React.Dispatch<React.SetStateAction<SavingsGoal[]>>;
+}) {
   const totalDebo = useMemo(() => people.reduce((s, p) => s + p.total, 0), [people]);
+  const deudasEsteMes = useMemo(
+    () =>
+      people
+        .flatMap((p) => p.items)
+        .filter((it) => it.esteMes && !it.pagado)
+        .reduce((s, it) => s + it.monto, 0),
+    [people]
+  );
   const nombres = useMemo(
     () => Array.from(new Set(people.map((p) => p.persona))).sort(),
     [people]
   );
 
-  // Recompute a person's running total from its items (unpaid only).
   const withTotals = (items: PersonDebtItem[]) =>
     items.reduce((s, it) => s + (it.pagado ? 0 : it.monto), 0);
 
-  async function togglePaid(persona: string, item: PersonDebtItem) {
-    const pagado = !item.pagado;
+  function patchItem(persona: string, itemId: string, patch: Partial<PersonDebtItem>) {
     setPeople((cur) =>
       cur.map((p) =>
         p.persona !== persona
           ? p
           : (() => {
-              const items = p.items.map((x) => (x.id === item.id ? { ...x, pagado } : x));
+              const items = p.items.map((x) => (x.id === itemId ? { ...x, ...patch } : x));
               return { ...p, items, total: withTotals(items) };
             })()
       )
     );
+  }
+
+  async function post(body: any): Promise<boolean> {
     try {
       const res = await fetch("/api/deuda-persona", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ op: "paid", id: item.id, pagado }),
+        body: JSON.stringify(body),
       });
-      if (!res.ok) throw new Error();
+      return res.ok;
     } catch {
-      // revert
-      setPeople((cur) =>
-        cur.map((p) =>
-          p.persona !== persona
-            ? p
-            : (() => {
-                const items = p.items.map((x) =>
-                  x.id === item.id ? { ...x, pagado: item.pagado } : x
-                );
-                return { ...p, items, total: withTotals(items) };
-              })()
-        )
-      );
+      return false;
+    }
+  }
+
+  async function togglePaid(persona: string, item: PersonDebtItem) {
+    const pagado = !item.pagado;
+    patchItem(persona, item.id, { pagado });
+    if (!(await post({ op: "paid", id: item.id, pagado }))) {
+      patchItem(persona, item.id, { pagado: item.pagado });
+    }
+  }
+
+  async function toggleEsteMes(persona: string, item: PersonDebtItem) {
+    const esteMes = !item.esteMes;
+    patchItem(persona, item.id, { esteMes });
+    if (!(await post({ op: "mes", id: item.id, esteMes }))) {
+      patchItem(persona, item.id, { esteMes: item.esteMes });
     }
   }
 
@@ -439,31 +481,31 @@ function DeudasTab({ data }: { data: FinanceData }) {
         )
         .filter((p) => p.items.length > 0)
     );
-    try {
-      const res = await fetch("/api/deuda-persona", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ op: "delete", id: item.id }),
-      });
-      if (!res.ok) throw new Error();
-    } catch {
-      setPeople(snapshot);
-    }
+    if (!(await post({ op: "delete", id: item.id }))) setPeople(snapshot);
   }
 
   function addItem(persona: string, concepto: string, monto: number, id: string) {
-    const item: PersonDebtItem = { id, concepto, monto, pagado: false, fecha: null };
+    const item: PersonDebtItem = {
+      id, concepto, monto, pagado: false, esteMes: false, fecha: null,
+    };
     setPeople((cur) => {
       const existing = cur.find((p) => p.persona === persona);
       if (existing) {
         return cur.map((p) =>
-          p.persona !== persona
-            ? p
-            : { ...p, items: [...p.items, item], total: p.total + monto }
+          p.persona !== persona ? p : { ...p, items: [...p.items, item], total: p.total + monto }
         );
       }
       return [...cur, { persona, total: monto, items: [item] }];
     });
+  }
+
+  function setAporte(id: string, amount: number | null) {
+    setSavings((cur) => cur.map((g) => (g.id === id ? { ...g, aporteMes: amount } : g)));
+    fetch("/api/meta", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id, aporte: amount }),
+    }).catch(() => {});
   }
 
   return (
@@ -474,8 +516,7 @@ function DeudasTab({ data }: { data: FinanceData }) {
           <span className="fin-sum-amt">{money(totalDebo)}</span>
         </div>
         <span className="fin-hint" style={{ marginTop: 2 }}>
-          {people.length} {people.length === 1 ? "persona" : "personas"} · toca un ítem para
-          marcarlo pagado
+          A pagar este mes: <b>{money(deudasEsteMes)}</b> · 📅 marca cuáles pagar · toca el ítem para pagarlo ✓
         </span>
       </div>
 
@@ -487,7 +528,10 @@ function DeudasTab({ data }: { data: FinanceData }) {
           </div>
           <ul className="fin-pdebt-items">
             {p.items.map((it) => (
-              <li key={it.id} className={`fin-pitem ${it.pagado ? "pagado" : ""}`}>
+              <li
+                key={it.id}
+                className={`fin-pitem ${it.pagado ? "pagado" : ""} ${it.esteMes ? "mes" : ""}`}
+              >
                 <button
                   className="fin-pitem-main"
                   onClick={() => togglePaid(p.persona, it)}
@@ -498,6 +542,14 @@ function DeudasTab({ data }: { data: FinanceData }) {
                   </span>
                   <span className="fin-pitem-concepto">{it.concepto}</span>
                   <span className="fin-pitem-monto">{money(it.monto)}</span>
+                </button>
+                <button
+                  className={`fin-pitem-mes ${it.esteMes ? "on" : ""}`}
+                  onClick={() => toggleEsteMes(p.persona, it)}
+                  title={it.esteMes ? "Quitar de este mes" : "Pagar este mes"}
+                  aria-label="Este mes"
+                >
+                  📅
                 </button>
                 <button
                   className="fin-pitem-del"
@@ -517,21 +569,62 @@ function DeudasTab({ data }: { data: FinanceData }) {
 
       <h2 className="fin-h2">Metas de ahorro</h2>
       <ul className="fin-list">
-        {data.savings.map((g, i) => (
-          <li key={i} className="fin-card fin-goal">
-            <div className="fin-goal-top">
-              <span className="fin-goal-name">{g.name}</span>
-              <span className="fin-goal-amt">
-                {money(g.current)} <span className="fin-muted">/ {money(g.target)}</span>
-              </span>
-            </div>
-            <Bar pct={g.pct} tone="gold" />
-            <div className="fin-muted fin-small">{g.pct}% completado</div>
-          </li>
+        {savings.map((g) => (
+          <MetaRow key={g.id} g={g} onSaveAporte={setAporte} />
         ))}
-        {data.savings.length === 0 && <p className="fin-muted">Sin metas activas.</p>}
+        {savings.length === 0 && <p className="fin-muted">Sin metas activas.</p>}
       </ul>
     </section>
+  );
+}
+
+function MetaRow({
+  g,
+  onSaveAporte,
+}: {
+  g: SavingsGoal;
+  onSaveAporte: (id: string, amount: number | null) => void;
+}) {
+  const [val, setVal] = useState(g.aporteMes != null ? String(g.aporteMes) : "");
+
+  function commit() {
+    const trimmed = val.trim();
+    const amount = trimmed === "" ? null : Number(trimmed);
+    if (amount !== null && (!Number.isFinite(amount) || amount < 0)) {
+      setVal(g.aporteMes != null ? String(g.aporteMes) : "");
+      return;
+    }
+    if ((amount ?? null) !== (g.aporteMes ?? null)) onSaveAporte(g.id, amount);
+  }
+
+  return (
+    <li className="fin-card fin-goal">
+      <div className="fin-goal-top">
+        <span className="fin-goal-name">{g.name}</span>
+        <span className="fin-goal-amt">
+          {money(g.current)} <span className="fin-muted">/ {money(g.target)}</span>
+        </span>
+      </div>
+      <Bar pct={g.pct} tone="gold" />
+      <div className="fin-goal-mes">
+        <span className="fin-goal-mes-lbl">Aporte este mes</span>
+        <div className="fin-goal-mes-input">
+          <span className="fin-muted">$</span>
+          <input
+            type="number"
+            inputMode="decimal"
+            step="0.01"
+            placeholder="0"
+            value={val}
+            onChange={(e) => setVal(e.target.value)}
+            onBlur={commit}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+            }}
+          />
+        </div>
+      </div>
+    </li>
   );
 }
 

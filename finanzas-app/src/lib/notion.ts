@@ -107,12 +107,14 @@ export type Debt = {
   target: string | null;
 };
 export type SavingsGoal = {
+  id: string;
   name: string;
   target: number | null;
   current: number | null;
   pct: number;
   status: string | null;
   targetDate: string | null;
+  aporteMes: number | null; // cuánto aportar este mes
 };
 export type FinanceData = {
   budget: { month: string; rows: BudgetRow[]; planned: number; spent: number } | null;
@@ -134,6 +136,7 @@ export type PersonDebtItem = {
   concepto: string;
   monto: number;
   pagado: boolean;
+  esteMes: boolean; // marcada para pagar este mes
   fecha: string | null;
 };
 export type PersonDebt = { persona: string; total: number; items: PersonDebtItem[] };
@@ -257,12 +260,14 @@ async function getSavings(): Promise<SavingsGoal[]> {
       const target = num(pr["Target Amount"]);
       const current = num(pr["Current Amount"]);
       return {
+        id: p.id,
         name: txt(pr.Name),
         target,
         current,
         pct: target && target > 0 ? Math.round(((current ?? 0) / target) * 100) : 0,
         status: sel(pr.Status),
         targetDate: dstart(pr["Target Date"]),
+        aporteMes: num(pr["Aporte este mes"]),
       };
     })
     .filter((g) => g.status !== "Completada")
@@ -287,6 +292,7 @@ async function getPeopleDebts(): Promise<PersonDebt[]> {
       concepto: txt(pr.Concepto) || "—",
       monto: num(pr.Monto) ?? 0,
       pagado: !!pr.Pagado?.checkbox,
+      esteMes: !!pr["Este mes"]?.checkbox,
       fecha: dstart(pr.Fecha),
     };
     let g = byPerson.get(persona);
@@ -343,6 +349,22 @@ export async function setPersonDebtPaid(id: string, pagado: boolean): Promise<vo
 
 export async function deletePersonDebt(id: string): Promise<void> {
   await notion.pages.update({ page_id: id, archived: true });
+}
+
+// Mark/unmark a debt item to pay this month.
+export async function setPersonDebtEsteMes(id: string, esteMes: boolean): Promise<void> {
+  await notion.pages.update({
+    page_id: id,
+    properties: { "Este mes": { checkbox: esteMes } },
+  });
+}
+
+// Set (or clear) a savings goal's planned contribution for this month.
+export async function setMetaAporte(id: string, amount: number | null): Promise<void> {
+  await notion.pages.update({
+    page_id: id,
+    properties: { "Aporte este mes": { number: amount } },
+  });
 }
 
 // Mark a recurrente as charged this month (or clear it). Sets "Último cobro".

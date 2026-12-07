@@ -392,3 +392,61 @@ html, body {
 .fin-home-chev { color: var(--muted); font-size: 22px; line-height: 1; font-weight: 400; }
 .fin-home-card-amt { font-size: 22px; font-weight: 700; }
 .fin-home-card-amt .fin-muted { font-size: 16px; font-weight: 600; }
+
+/* deudas: toggle "este mes" por ítem */
+.fin-pitem-mes {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  border-radius: 8px;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.4;
+  filter: grayscale(0.5);
+  transition: opacity 0.12s ease;
+}
+.fin-pitem-mes.on {
+  opacity: 1;
+  filter: none;
+  background: var(--gold-bg);
+  border-color: var(--gold);
+}
+.fin-pitem.mes:not(.pagado) .fin-pitem-main {
+  border-color: var(--gold);
+  box-shadow: inset 2px 0 0 var(--gold);
+}
+
+/* metas: aporte de este mes */
+.fin-goal-mes {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.fin-goal-mes-lbl { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.fin-goal-mes-input {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  background: var(--tile);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 5px 10px;
+}
+.fin-goal-mes-input input {
+  width: 72px;
+  border: none;
+  background: none;
+  font-size: 14.5px;
+  font-weight: 600;
+  font-family: inherit;
+  color: var(--ink);
+  text-align: right;
+}
+.fin-goal-mes-input input:focus { outline: none; }
