@@ -30,10 +30,10 @@ function monthLabelLong(ym: string): string {
 const money = (n: number | null | undefined) =>
   (n ?? 0).toLocaleString("es-US", { style: "currency", currency: "USD" });
 
-type Tab = "mes" | "recurrentes" | "deudas";
+type Tab = "inicio" | "mes" | "recurrentes" | "deudas";
 
 export default function Dashboard({ data }: { data: FinanceData }) {
-  const [tab, setTab] = useState<Tab>("recurrentes");
+  const [tab, setTab] = useState<Tab>("inicio");
   const [recs, setRecs] = useState(data.recurrentes);
 
   async function toggleRec(r: Recurrente) {
@@ -61,15 +61,113 @@ export default function Dashboard({ data }: { data: FinanceData }) {
       </header>
 
       <nav className="fin-tabs">
+        <button className={tab === "inicio" ? "on" : ""} onClick={() => setTab("inicio")}>Inicio</button>
         <button className={tab === "recurrentes" ? "on" : ""} onClick={() => setTab("recurrentes")}>Recurrentes</button>
-        <button className={tab === "mes" ? "on" : ""} onClick={() => setTab("mes")}>Este mes</button>
-        <button className={tab === "deudas" ? "on" : ""} onClick={() => setTab("deudas")}>Deudas y metas</button>
+        <button className={tab === "mes" ? "on" : ""} onClick={() => setTab("mes")}>Mes</button>
+        <button className={tab === "deudas" ? "on" : ""} onClick={() => setTab("deudas")}>Deudas</button>
       </nav>
 
+      {tab === "inicio" && <HomeTab data={data} recs={recs} onGo={setTab} />}
       {tab === "recurrentes" && <RecurrentesTab recs={recs} onToggle={toggleRec} />}
       {tab === "mes" && <MesTab data={data} />}
       {tab === "deudas" && <DeudasTab data={data} />}
     </main>
+  );
+}
+
+function HomeTab({
+  data,
+  recs,
+  onGo,
+}: {
+  data: FinanceData;
+  recs: FinanceData["recurrentes"];
+  onGo: (t: Tab) => void;
+}) {
+  const mes = monthLabelLong(currentMonthKey());
+
+  // Recurrentes (fijo mensual)
+  const totalMes = recs.totalMensual;
+  const pagadoMes = recs.mensual.filter((r) => r.listoMes).reduce((s, r) => s + (r.monto ?? 0), 0);
+  const faltanMes = Math.max(0, totalMes - pagadoMes);
+  const listasMes = recs.mensual.filter((r) => r.listoMes).length;
+
+  // Deudas a personas
+  const totalDeudas = data.peopleDebts.reduce((s, p) => s + p.total, 0);
+  const nPersonas = data.peopleDebts.filter((p) => p.total > 0).length;
+
+  // Metas de ahorro
+  const metas = data.savings;
+  const ahorrado = metas.reduce((s, g) => s + (g.current ?? 0), 0);
+  const metaTotal = metas.reduce((s, g) => s + (g.target ?? 0), 0);
+
+  return (
+    <section className="fin-sec">
+      {/* Summary */}
+      <div className="fin-card fin-home-sum">
+        <span className="fin-label">Resumen · {mes}</span>
+        <div className="fin-home-stats">
+          <div className="fin-home-stat">
+            <span className="fin-home-stat-amt">{money(faltanMes)}</span>
+            <span className="fin-home-stat-lbl">por pagar este mes</span>
+          </div>
+          <div className="fin-home-stat">
+            <span className="fin-home-stat-amt">{money(totalDeudas)}</span>
+            <span className="fin-home-stat-lbl">le debo a la gente</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Recurrentes */}
+      <button className="fin-card fin-home-card" onClick={() => onGo("recurrentes")}>
+        <div className="fin-home-card-top">
+          <span className="fin-home-card-title">🔁 Recurrentes</span>
+          <span className="fin-home-chev">›</span>
+        </div>
+        <div className="fin-home-card-amt">
+          {money(pagadoMes)} <span className="fin-muted">/ {money(totalMes)}</span>
+        </div>
+        <Bar pct={totalMes ? (pagadoMes / totalMes) * 100 : 0} tone="gold" />
+        <span className="fin-hint" style={{ marginTop: 6 }}>
+          {listasMes}/{recs.mensual.length} pagadas · faltan {money(faltanMes)}
+        </span>
+      </button>
+
+      {/* Deudas a personas */}
+      <button className="fin-card fin-home-card" onClick={() => onGo("deudas")}>
+        <div className="fin-home-card-top">
+          <span className="fin-home-card-title">🧾 Deudas a personas</span>
+          <span className="fin-home-chev">›</span>
+        </div>
+        <div className="fin-home-card-amt">{money(totalDeudas)}</div>
+        <span className="fin-hint" style={{ marginTop: 6 }}>
+          {totalDeudas > 0
+            ? `${nPersonas} ${nPersonas === 1 ? "persona" : "personas"}`
+            : "No le debes nada a nadie 🎉"}
+        </span>
+      </button>
+
+      {/* Metas de ahorro */}
+      <button className="fin-card fin-home-card" onClick={() => onGo("deudas")}>
+        <div className="fin-home-card-top">
+          <span className="fin-home-card-title">🎯 Metas de ahorro</span>
+          <span className="fin-home-chev">›</span>
+        </div>
+        {metas.length > 0 ? (
+          <>
+            <div className="fin-home-card-amt">
+              {money(ahorrado)} <span className="fin-muted">/ {money(metaTotal)}</span>
+            </div>
+            <Bar pct={metaTotal ? (ahorrado / metaTotal) * 100 : 0} tone="gold" />
+            <span className="fin-hint" style={{ marginTop: 6 }}>
+              {metas.length} {metas.length === 1 ? "meta" : "metas"}
+            </span>
+          </>
+        ) : (
+          <span className="fin-hint" style={{ marginTop: 2 }}>Sin metas activas.</span>
+        )}
+      </button>
+    </section>
   );
 }
 
