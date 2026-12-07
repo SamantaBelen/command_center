@@ -95,11 +95,12 @@ function RecurrentesTab({
           <span className="fin-label">Pagado en {monthLabelLong(currentMonthKey())}</span>
           <span className="fin-sum-amt">
             {money(pagadoMes)} <span className="fin-muted">/ {money(totalMes)}</span>
+            <span className="fin-count">{listasMes}/{recs.mensual.length}</span>
           </span>
         </div>
         <Bar pct={totalMes ? (pagadoMes / totalMes) * 100 : 0} tone="gold" />
         <span className="fin-hint" style={{ marginTop: 2 }}>
-          {listasMes} de {recs.mensual.length} mensuales · faltan {money(Math.max(0, totalMes - pagadoMes))} · toca una para marcarla ✓
+          Faltan {money(Math.max(0, totalMes - pagadoMes))} · toca una para marcarla ✓
         </span>
       </div>
 
