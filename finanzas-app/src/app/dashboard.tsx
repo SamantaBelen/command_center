@@ -101,45 +101,28 @@ function HomeTab({
   savings: SavingsGoal[];
   onGo: (t: Tab) => void;
 }) {
-  const mes = monthLabelLong(currentMonthKey());
-
   // Recurrentes (fijo mensual)
   const totalMes = recs.totalMensual;
   const pagadoMes = recs.mensual.filter((r) => r.listoMes).reduce((s, r) => s + (r.monto ?? 0), 0);
   const faltanMes = Math.max(0, totalMes - pagadoMes);
   const listasMes = recs.mensual.filter((r) => r.listoMes).length;
 
-  // Deudas: solo las marcadas "este mes" y que no estén pagadas.
-  const items = people.flatMap((p) => p.items);
-  const deudasEsteMes = items
-    .filter((it) => it.esteMes && !it.pagado)
-    .reduce((s, it) => s + it.monto, 0);
-  const nEsteMes = items.filter((it) => it.esteMes && !it.pagado).length;
+  // Deudas marcadas "este mes" (📅): pagado / total marcado, y cuánto falta.
+  const marcadas = people.flatMap((p) => p.items).filter((it) => it.esteMes);
+  const marcadoTotal = marcadas.reduce((s, it) => s + it.monto, 0);
+  const pagadoMarcado = marcadas.filter((it) => it.pagado).reduce((s, it) => s + it.monto, 0);
+  const deudasFaltan = marcadoTotal - pagadoMarcado;
+  const nPagadasMarcadas = marcadas.filter((it) => it.pagado).length;
   const totalDeudas = people.reduce((s, p) => s + p.total, 0);
 
-  // Metas: solo el aporte planeado para este mes.
+  // Metas: aporte planeado este mes + progreso general.
+  const ahorrado = savings.reduce((s, g) => s + (g.current ?? 0), 0);
+  const metaTotal = savings.reduce((s, g) => s + (g.target ?? 0), 0);
   const aporteEsteMes = savings.reduce((s, g) => s + (g.aporteMes ?? 0), 0);
   const nMetasMes = savings.filter((g) => (g.aporteMes ?? 0) > 0).length;
 
-  const totalPagarMes = faltanMes + deudasEsteMes + aporteEsteMes;
-
   return (
     <section className="fin-sec">
-      {/* Summary */}
-      <div className="fin-card fin-home-sum">
-        <span className="fin-label">Por pagar este mes · {mes}</span>
-        <div className="fin-home-stats">
-          <div className="fin-home-stat">
-            <span className="fin-home-stat-amt">{money(totalPagarMes)}</span>
-            <span className="fin-home-stat-lbl">total a cubrir este mes</span>
-          </div>
-          <div className="fin-home-stat">
-            <span className="fin-home-stat-amt">{money(faltanMes)}</span>
-            <span className="fin-home-stat-lbl">recurrentes por pagar</span>
-          </div>
-        </div>
-      </div>
-
       {/* Recurrentes */}
       <button className="fin-card fin-home-card" onClick={() => onGo("recurrentes")}>
         <div className="fin-home-card-top">
@@ -161,12 +144,15 @@ function HomeTab({
           <span className="fin-home-card-title">🧾 Deudas este mes</span>
           <span className="fin-home-chev">›</span>
         </div>
-        <div className="fin-home-card-amt">{money(deudasEsteMes)}</div>
+        <div className="fin-home-card-amt">
+          {money(pagadoMarcado)} <span className="fin-muted">/ {money(marcadoTotal)}</span>
+        </div>
+        <Bar pct={marcadoTotal ? (pagadoMarcado / marcadoTotal) * 100 : 0} tone="gold" />
         <span className="fin-hint" style={{ marginTop: 6 }}>
-          {nEsteMes > 0
-            ? `${nEsteMes} ${nEsteMes === 1 ? "deuda marcada" : "deudas marcadas"} · de ${money(totalDeudas)} en total`
+          {marcadas.length > 0
+            ? `${nPagadasMarcadas}/${marcadas.length} pagadas · faltan ${money(deudasFaltan)}`
             : totalDeudas > 0
-            ? `Marca cuáles pagar este mes · ${money(totalDeudas)} en total`
+            ? `Marca cuáles pagar este mes (📅) · ${money(totalDeudas)} en total`
             : "No le debes nada a nadie 🎉"}
         </span>
       </button>
@@ -177,13 +163,14 @@ function HomeTab({
           <span className="fin-home-card-title">🎯 Metas este mes</span>
           <span className="fin-home-chev">›</span>
         </div>
-        <div className="fin-home-card-amt">{money(aporteEsteMes)}</div>
+        <div className="fin-home-card-amt">
+          {money(aporteEsteMes)} <span className="fin-muted">este mes</span>
+        </div>
+        <Bar pct={metaTotal ? (ahorrado / metaTotal) * 100 : 0} tone="gold" />
         <span className="fin-hint" style={{ marginTop: 6 }}>
           {savings.length === 0
             ? "Sin metas activas."
-            : nMetasMes > 0
-            ? `aporte planeado para ${nMetasMes} ${nMetasMes === 1 ? "meta" : "metas"}`
-            : "Pon cuánto aportar este mes en cada meta"}
+            : `ahorrado ${money(ahorrado)} / ${money(metaTotal)} · ${nMetasMes} con aporte`}
         </span>
       </button>
     </section>
