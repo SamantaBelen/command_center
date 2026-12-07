@@ -367,6 +367,10 @@ export async function setMetaAporte(id: string, amount: number | null): Promise<
   });
 }
 
+export async function deleteSavingsGoal(id: string): Promise<void> {
+  await notion.pages.update({ page_id: id, archived: true });
+}
+
 // Create a new (active) savings goal. Current Amount is a rollup, so it starts
 // at 0 and grows via linked transactions.
 export async function addSavingsGoal(input: {
