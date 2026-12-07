@@ -512,6 +512,10 @@ function DeudasTab({
     }).catch(() => {});
   }
 
+  function addMeta(goal: SavingsGoal) {
+    setSavings((cur) => [...cur, goal]);
+  }
+
   return (
     <section className="fin-sec">
       <div className="fin-card fin-sum">
@@ -578,7 +582,105 @@ function DeudasTab({
         ))}
         {savings.length === 0 && <p className="fin-muted">Sin metas activas.</p>}
       </ul>
+
+      <AddMeta onAdded={addMeta} />
     </section>
+  );
+}
+
+function AddMeta({ onAdded }: { onAdded: (g: SavingsGoal) => void }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [target, setTarget] = useState("");
+  const [aporte, setAporte] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState("");
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const n = name.trim();
+    const t = Number(target);
+    const a = aporte.trim() === "" ? null : Number(aporte);
+    if (!n || !Number.isFinite(t) || t <= 0) {
+      setErr("Completa nombre y meta.");
+      return;
+    }
+    if (a !== null && (!Number.isFinite(a) || a < 0)) {
+      setErr("Aporte inválido.");
+      return;
+    }
+    setSaving(true);
+    setErr("");
+    try {
+      const res = await fetch("/api/meta", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ op: "add", name: n, target: t, aporte: a }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error ?? "error");
+      onAdded(data.goal as SavingsGoal);
+      setName("");
+      setTarget("");
+      setAporte("");
+      setOpen(false);
+    } catch (e: any) {
+      setErr(e?.message ?? "error");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!open) {
+    return (
+      <button className="fin-add-btn" onClick={() => setOpen(true)}>
+        ＋ Agregar meta
+      </button>
+    );
+  }
+  return (
+    <form className="fin-card fin-addform" onSubmit={submit}>
+      <input
+        className="fin-input"
+        placeholder="Nombre de la meta"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+      />
+      <input
+        className="fin-input"
+        type="number"
+        inputMode="decimal"
+        step="0.01"
+        placeholder="Meta ($)"
+        value={target}
+        onChange={(e) => setTarget(e.target.value)}
+      />
+      <input
+        className="fin-input"
+        type="number"
+        inputMode="decimal"
+        step="0.01"
+        placeholder="Aporte este mes ($) — opcional"
+        value={aporte}
+        onChange={(e) => setAporte(e.target.value)}
+      />
+      {err && <p className="fin-upload-err">{err}</p>}
+      <div className="fin-addform-actions">
+        <button
+          type="button"
+          className="fin-add-cancel"
+          onClick={() => {
+            setOpen(false);
+            setErr("");
+          }}
+        >
+          Cancelar
+        </button>
+        <button type="submit" className="fin-add-save" disabled={saving}>
+          {saving ? "Guardando…" : "Agregar"}
+        </button>
+      </div>
+    </form>
   );
 }
 

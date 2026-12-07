@@ -367,6 +367,34 @@ export async function setMetaAporte(id: string, amount: number | null): Promise<
   });
 }
 
+// Create a new (active) savings goal. Current Amount is a rollup, so it starts
+// at 0 and grows via linked transactions.
+export async function addSavingsGoal(input: {
+  name: string;
+  target: number;
+  aporteMes?: number | null;
+}): Promise<SavingsGoal> {
+  const res: any = await notion.pages.create({
+    parent: { database_id: SAVINGS_DB },
+    properties: {
+      Name: { title: [{ text: { content: input.name } }] },
+      "Target Amount": { number: input.target },
+      Status: { select: { name: "Activa" } },
+      ...(input.aporteMes != null ? { "Aporte este mes": { number: input.aporteMes } } : {}),
+    },
+  });
+  return {
+    id: res.id,
+    name: input.name,
+    target: input.target,
+    current: 0,
+    pct: 0,
+    status: "Activa",
+    targetDate: null,
+    aporteMes: input.aporteMes ?? null,
+  };
+}
+
 // Mark a recurrente as charged this month (or clear it). Sets "Último cobro".
 export async function setRecurrenteCobro(id: string, done: boolean): Promise<void> {
   const today = new Intl.DateTimeFormat("en-CA", {
