@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { setMetaAporte, addSavingsGoal } from "@/lib/notion";
+import { setMetaAporte, addSavingsGoal, deleteSavingsGoal } from "@/lib/notion";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,6 +23,14 @@ export async function POST(req: Request) {
       }
       const goal = await addSavingsGoal({ name, target, aporteMes });
       return NextResponse.json({ ok: true, goal });
+    }
+
+    if (op === "delete") {
+      if (typeof body?.id !== "string" || !body.id) {
+        return NextResponse.json({ error: "id requerido" }, { status: 400 });
+      }
+      await deleteSavingsGoal(body.id);
+      return NextResponse.json({ ok: true });
     }
 
     // default: set/clear a goal's monthly contribution

@@ -516,6 +516,20 @@ function DeudasTab({
     setSavings((cur) => [...cur, goal]);
   }
 
+  function deleteMeta(id: string) {
+    const snapshot = savings;
+    setSavings((cur) => cur.filter((g) => g.id !== id));
+    fetch("/api/meta", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ op: "delete", id }),
+    })
+      .then((r) => {
+        if (!r.ok) throw new Error();
+      })
+      .catch(() => setSavings(snapshot));
+  }
+
   return (
     <section className="fin-sec">
       <div className="fin-card fin-sum">
@@ -578,7 +592,7 @@ function DeudasTab({
       <h2 className="fin-h2">Metas de ahorro</h2>
       <ul className="fin-list">
         {savings.map((g) => (
-          <MetaRow key={g.id} g={g} onSaveAporte={setAporte} />
+          <MetaRow key={g.id} g={g} onSaveAporte={setAporte} onDelete={deleteMeta} />
         ))}
         {savings.length === 0 && <p className="fin-muted">Sin metas activas.</p>}
       </ul>
@@ -687,9 +701,11 @@ function AddMeta({ onAdded }: { onAdded: (g: SavingsGoal) => void }) {
 function MetaRow({
   g,
   onSaveAporte,
+  onDelete,
 }: {
   g: SavingsGoal;
   onSaveAporte: (id: string, amount: number | null) => void;
+  onDelete: (id: string) => void;
 }) {
   const [val, setVal] = useState(g.aporteMes != null ? String(g.aporteMes) : "");
 
@@ -707,9 +723,18 @@ function MetaRow({
     <li className="fin-card fin-goal">
       <div className="fin-goal-top">
         <span className="fin-goal-name">{g.name}</span>
-        <span className="fin-goal-amt">
-          {money(g.current)} <span className="fin-muted">/ {money(g.target)}</span>
-        </span>
+        <div className="fin-goal-right">
+          <span className="fin-goal-amt">
+            {money(g.current)} <span className="fin-muted">/ {money(g.target)}</span>
+          </span>
+          <button
+            className="fin-goal-del"
+            onClick={() => onDelete(g.id)}
+            aria-label="Borrar meta"
+          >
+            ×
+          </button>
+        </div>
       </div>
       <Bar pct={g.pct} tone="gold" />
       <div className="fin-goal-mes">

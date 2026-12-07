@@ -464,3 +464,14 @@ html, body {
 .fin-home-total .fin-bar { background: rgba(255, 255, 255, 0.25); }
 .fin-home-total .fin-bar-fill,
 .fin-home-total .fin-bar-fill.gold { background: #fff; }
+
+/* metas: borrar */
+.fin-goal-right { display: flex; align-items: center; gap: 6px; }
+.fin-goal-del {
+  flex: 0 0 auto;
+  width: 26px; height: 26px;
+  border: none; background: none;
+  color: var(--muted); font-size: 20px; line-height: 1;
+  cursor: pointer; border-radius: 8px;
+}
+.fin-goal-del:hover { color: var(--red); background: var(--red-bg); }
