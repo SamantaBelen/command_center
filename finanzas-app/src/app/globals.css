@@ -347,3 +347,16 @@ html, body {
   margin-bottom: 14px;
   white-space: nowrap;
 }
+
+/* conteo chiquito junto al monto del resumen */
+.fin-count {
+  display: inline-block;
+  margin-left: 7px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  background: var(--tile);
+  border-radius: 999px;
+  padding: 1px 7px;
+  vertical-align: middle;
+}
