@@ -508,7 +508,7 @@ function fmtMin(total: number): string {
 
 // ---- Día hour-grid (Google-Calendar-style timeline) -------------------------
 const GRID_PX_PER_HOUR = 60; // 1 min = 1px, nice round math
-const GRID_SNAP_MIN = 15; // drop snaps to quarter hours
+const GRID_SNAP_MIN = 5; // drop snaps to 5-minute increments
 const GRID_MIN_BLOCK = 24; // min visible height (px) so short items stay tappable
 const DAY_MIN = 24 * 60;
 const minToPx = (min: number) => (min / 60) * GRID_PX_PER_HOUR;
