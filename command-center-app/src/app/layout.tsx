@@ -1,20 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Cormorant_Garamond, Nunito_Sans } from "next/font/google";
 import "./globals.css";
-
-const serif = Cormorant_Garamond({
-  subsets: ["latin"],
-  weight: ["500", "600"],
-  variable: "--font-serif",
-  display: "swap",
-});
-
-const body = Nunito_Sans({
-  subsets: ["latin"],
-  weight: ["400", "600", "700"],
-  variable: "--font-body",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: "Hoy",
@@ -45,7 +30,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="es" className={`${serif.variable} ${body.variable}`}>
+    <html lang="es">
       <body>
         <div className="deco deco-tr" aria-hidden>
           <svg viewBox="0 0 120 120" fill="none">

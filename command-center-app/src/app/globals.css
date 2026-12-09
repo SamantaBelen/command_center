@@ -1,5 +1,11 @@
+/* Fonts loaded at runtime (browser), not at build time, so a Google Fonts
+   hiccup never fails the Vercel build. Falls back to the system stacks below. */
+@import url("https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Nunito+Sans:wght@400;600;700&display=swap");
+
 :root {
   /* Japandi: warm linen, soft contrast, burgundy accent */
+  --font-serif: "Cormorant Garamond";
+  --font-body: "Nunito Sans";
   --bg: #efe9e0;          /* warm linen */
   --bg-grad-top: #f1ebe2;
   --card: #f7f2ea;        /* off-white card */
