@@ -997,7 +997,7 @@ function MovimientosTab({
                     <option value="">— sin asignar —</option>
                     {activeRecs.map((r) => (
                       <option key={r.id} value={r.id}>
-                        {r.name}
+                        {r.name} · {money(r.monto)}
                       </option>
                     ))}
                   </select>

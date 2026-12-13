@@ -58,10 +58,14 @@ type PlaidTxn = {
   amount: number; // POSITIVE = money out (a charge) in Plaid
 };
 
-function accessToken(): string {
-  const t = process.env.PLAID_ACCESS_TOKEN;
-  if (!t) throw new Error("PLAID_ACCESS_TOKEN no configurado (conecta el banco primero)");
-  return t;
+// One token per connected bank. PLAID_ACCESS_TOKEN can hold several, separated
+// by comma or whitespace, so more than one bank shows up.
+function accessTokens(): string[] {
+  const raw = process.env.PLAID_ACCESS_TOKEN;
+  if (!raw) throw new Error("PLAID_ACCESS_TOKEN no configurado (conecta el banco primero)");
+  const list = raw.split(/[\s,]+/).map((t) => t.trim()).filter(Boolean);
+  if (!list.length) throw new Error("PLAID_ACCESS_TOKEN vacío");
+  return list;
 }
 
 function todayET(): string {
@@ -77,22 +81,25 @@ async function getMonthCharges(): Promise<{ charges: PlaidTxn[]; accounts: numbe
   const month = currentMonthKey(); // YYYY-MM
   const start = `${month}-01`;
   const end = todayET();
-  const token = accessToken();
+  const tokens = accessTokens();
   const all: PlaidTxn[] = [];
-  let offset = 0;
-  // paginate (500/page) until we've pulled every transaction in the window
-  for (let guard = 0; guard < 20; guard++) {
-    const json = await plaidPost<any>("/transactions/get", {
-      access_token: token,
-      start_date: start,
-      end_date: end,
-      options: { count: 500, offset },
-    });
-    const txns: PlaidTxn[] = json.transactions ?? [];
-    all.push(...txns);
-    const total = json.total_transactions ?? all.length;
-    offset += txns.length;
-    if (txns.length === 0 || offset >= total) break;
+  // One Plaid item (bank) per token — pull each and merge.
+  for (const token of tokens) {
+    let offset = 0;
+    // paginate (500/page) until we've pulled every transaction in the window
+    for (let guard = 0; guard < 20; guard++) {
+      const json = await plaidPost<any>("/transactions/get", {
+        access_token: token,
+        start_date: start,
+        end_date: end,
+        options: { count: 500, offset },
+      });
+      const txns: PlaidTxn[] = json.transactions ?? [];
+      all.push(...txns);
+      const total = json.total_transactions ?? offset + txns.length;
+      offset += txns.length;
+      if (txns.length === 0 || offset >= total) break;
+    }
   }
   // charges = money out = positive amount in Plaid
   return { charges: all.filter((t) => Number(t.amount) > 0), accounts: countAccounts(all) };
