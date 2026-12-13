@@ -36,6 +36,12 @@ function monthLabelLong(ym: string): string {
 const money = (n: number | null | undefined) =>
   (n ?? 0).toLocaleString("es-US", { style: "currency", currency: "USD" });
 
+const diaMes = (d: string | null | undefined) => {
+  if (!d) return "";
+  const [, m, day] = d.split("-").map(Number);
+  return `${day} ${MESES[(m || 1) - 1]}`;
+};
+
 type Tab = "inicio" | "recurrentes" | "banco" | "deudas";
 
 export default function Dashboard({ data }: { data: FinanceData }) {
@@ -291,9 +297,14 @@ function RecRow({ r, onToggle }: { r: Recurrente; onToggle: (r: Recurrente) => v
           <span className="fin-rec-name">{r.name}</span>
           <span className="fin-rec-when">
             {r.listoMes ? "Listo este mes" : r.cuando || "Pendiente"}
-            {r.priceChanged && (
-              <span className="fin-price"> · subió a {money(Math.abs(r.ultimoMonto ?? 0))}</span>
+            {r.listoMes && r.txId && (r.ultimoCobro || r.ultimoMonto != null) && (
+              <span className="fin-tx-link">
+                {" · "}
+                {r.ultimoCobro ? `${diaMes(r.ultimoCobro)} · ` : ""}
+                {money(Math.abs(r.ultimoMonto ?? 0))}
+              </span>
             )}
+            {r.priceChanged && <span className="fin-price"> · subió</span>}
           </span>
         </div>
         <span className="fin-rec-amt">{money(r.monto)}</span>
