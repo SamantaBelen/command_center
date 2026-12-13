@@ -88,6 +88,7 @@ export type Recurrente = {
   ultimoMonto: number | null;
   listoMes: boolean; // ultimoCobro falls in the current month
   priceChanged: boolean; // ultimoMonto differs from monto esperado
+  txId: string | null; // the bank transaction assigned to this recurrente
 };
 
 export function currentMonthKey(): string {
@@ -219,6 +220,7 @@ export async function getRecurrentesRaw(): Promise<Recurrente[]> {
       listoMes: !!ultimoCobro && ultimoCobro.slice(0, 7) === month,
       priceChanged:
         ultimoMonto != null && monto != null && Math.abs(Math.abs(ultimoMonto) - monto) > 0.01,
+      txId: txt(pr["Tx id"]) || null,
     };
   });
 }
@@ -424,6 +426,35 @@ export async function markRecurrenteCobrado(
     properties: {
       "Último cobro": { date: { start: isoDate } },
       "Último monto": { number: Math.abs(amount) },
+    },
+  });
+}
+
+// Assign a specific bank transaction to a recurrente (manual matching).
+export async function assignTxToRecurrente(
+  id: string,
+  isoDate: string,
+  amount: number,
+  txId: string,
+): Promise<void> {
+  await notion.pages.update({
+    page_id: id,
+    properties: {
+      "Último cobro": { date: { start: isoDate } },
+      "Último monto": { number: Math.abs(amount) },
+      "Tx id": { rich_text: [{ text: { content: txId } }] },
+    },
+  });
+}
+
+// Clear a recurrente's charge/assignment (back to pending).
+export async function clearRecurrente(id: string): Promise<void> {
+  await notion.pages.update({
+    page_id: id,
+    properties: {
+      "Último cobro": { date: null },
+      "Último monto": { number: null },
+      "Tx id": { rich_text: [] },
     },
   });
 }
