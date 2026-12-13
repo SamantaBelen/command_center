@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   FinanceData,
   Recurrente,
@@ -40,6 +40,20 @@ type Tab = "inicio" | "recurrentes" | "deudas";
 
 export default function Dashboard({ data }: { data: FinanceData }) {
   const [tab, setTab] = useState<Tab>("inicio");
+  // Remember the last tab so a refresh/reload (e.g. after Sincronizar) returns
+  // here instead of jumping back to Inicio.
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("fin_tab") as Tab | null;
+      if (saved && saved !== "inicio") setTab(saved);
+    } catch {}
+  }, []);
+  useEffect(() => {
+    try {
+      localStorage.setItem("fin_tab", tab);
+    } catch {}
+  }, [tab]);
+
   const [recs, setRecs] = useState(data.recurrentes);
   const [people, setPeople] = useState<PersonDebt[]>(data.peopleDebts);
   const [savings, setSavings] = useState<SavingsGoal[]>(data.savings);
