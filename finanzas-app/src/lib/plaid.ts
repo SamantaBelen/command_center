@@ -121,9 +121,16 @@ function tokens(name: string): string[] {
 function txnText(t: PlaidTxn): string {
   return norm(`${t.name ?? ""} ${t.merchant_name ?? ""}`);
 }
+// Tight: the charge amount basically equals the expected amount.
 function amountMatch(expected: number | null, amt: number): boolean {
   if (expected == null) return false;
   return Math.abs(amt - expected) <= Math.max(0.75, expected * 0.02);
+}
+// Looser "in the ballpark": used to guard name matches so a wildly different
+// amount (e.g. $400 vs $299.79) never matches just because a word coincides.
+function amountNear(expected: number | null, amt: number): boolean {
+  if (expected == null) return false;
+  return Math.abs(amt - expected) <= Math.max(2, expected * 0.2);
 }
 
 // ---- sync -------------------------------------------------------------------
@@ -158,8 +165,12 @@ export async function syncPlaid(): Promise<SyncSummary> {
 
     let match = cands.find((t) => amountMatch(r.monto, Math.abs(Number(t.amount))));
     let via: "monto" | "nombre" = "monto";
+    // Name match only counts when the amount is also in the ballpark, so a
+    // shared word (e.g. "Westlake", "Apple") can't mark the wrong charge.
     if (!match && rtoks.length) {
       match = cands.find((t) => {
+        const amt = Math.abs(Number(t.amount));
+        if (!amountNear(r.monto, amt)) return false;
         const tt = txnText(t);
         return rtoks.some((tok) => tt.includes(tok));
       });
@@ -183,7 +194,10 @@ export async function syncPlaid(): Promise<SyncSummary> {
       if (used.has(t.transaction_id)) return false;
       const amt = Math.abs(Number(t.amount));
       const byAmt = amountMatch(c.monto, amt);
-      const byName = ctoks.length > 0 && ctoks.some((tok) => txnText(t).includes(tok));
+      const byName =
+        amountNear(c.monto, amt) &&
+        ctoks.length > 0 &&
+        ctoks.some((tok) => txnText(t).includes(tok));
       return byAmt || byName;
     });
     if (hit) alertas.push({ name: c.name, amount: Math.abs(Number(hit.amount)), date: hit.date });
