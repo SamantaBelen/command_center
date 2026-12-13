@@ -28,21 +28,12 @@ function loadPlaid(): Promise<void> {
   });
 }
 
-type Summary = {
-  cuentas: number;
-  transacciones: number;
-  marcadas: { name: string; amount: number; date: string }[];
-  yaEstaban: number;
-  pendientes: string[];
-  alertas: { name: string; amount: number; date: string }[];
-};
-
+// Just the bank connection (enrollment → access token). Matching is manual in
+// the "Banco" tab, so there is no auto-sync button here.
 export default function PlaidPanel() {
   const [open, setOpen] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
-  const [syncing, setSyncing] = useState(false);
-  const [result, setResult] = useState<Summary | null>(null);
   const [err, setErr] = useState("");
 
   async function connect() {
@@ -81,46 +72,10 @@ export default function PlaidPanel() {
     }
   }
 
-  async function sync() {
-    setSyncing(true);
-    setErr("");
-    setResult(null);
-    try {
-      const res = await fetch("/api/plaid/sync", { method: "POST" });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error ?? "error");
-      setResult(data.summary as Summary);
-      setTimeout(() => location.reload(), 3500);
-    } catch (e: any) {
-      setErr(e?.message ?? "error");
-    } finally {
-      setSyncing(false);
-    }
-  }
-
   return (
     <div className="fin-teller">
-      <button className="fin-teller-sync" onClick={sync} disabled={syncing}>
-        {syncing ? "Sincronizando…" : "🔄  Sincronizar Wells Fargo"}
-      </button>
-
-      {result && (
-        <div className="fin-teller-res">
-          <p className="fin-upload-ok">
-            ✓ {result.marcadas.length} marcadas · {result.yaEstaban} ya estaban ·{" "}
-            {result.pendientes.length} pendientes ({result.transacciones} cargos leídos)
-          </p>
-          {result.alertas.length > 0 && (
-            <p className="fin-teller-alert">
-              ⚠️ {result.alertas.length} cargo(s) parecidos a recurrentes canceladas — revísalos:{" "}
-              {result.alertas.map((a) => a.name).join(", ")}
-            </p>
-          )}
-        </div>
-      )}
-
       <button className="fin-teller-link" onClick={() => setOpen((o) => !o)}>
-        {open ? "Ocultar conexión" : "Conectar / reconectar banco"}
+        {open ? "Ocultar conexión del banco" : "Conectar / reconectar banco"}
       </button>
 
       {open && (
@@ -133,7 +88,8 @@ export default function PlaidPanel() {
               <p className="fin-upload-ok">Banco conectado ✓</p>
               <p className="fin-hint">
                 Copia este token y pégalo en Vercel como <code>PLAID_ACCESS_TOKEN</code>, luego
-                haz redeploy:
+                haz redeploy. Si conectas <b>más de un banco</b>, pon todos los tokens separados
+                por coma en esa misma variable:
               </p>
               <code className="fin-teller-code">{token}</code>
               <button
