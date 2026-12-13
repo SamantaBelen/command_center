@@ -104,8 +104,10 @@ async function getMonthCharges(): Promise<{
       const txns: PlaidTxn[] = json.transactions ?? [];
       all.push(...txns);
       for (const a of (json.accounts ?? []) as PlaidAccount[]) {
-        const label = (a.name || a.official_name || "Cuenta").trim();
-        accountNames[a.account_id] = a.mask ? `${label} ••${a.mask}` : label;
+        const base = (a.name || a.official_name || "Cuenta").trim();
+        // Plaid's name sometimes already ends in the last digits — don't repeat them.
+        accountNames[a.account_id] =
+          a.mask && !base.includes(a.mask) ? `${base} ••${a.mask}` : base;
       }
       const total = json.total_transactions ?? offset + txns.length;
       offset += txns.length;
