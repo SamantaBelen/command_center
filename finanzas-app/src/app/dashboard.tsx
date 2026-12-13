@@ -876,7 +876,7 @@ function AddPersonDebt({
   );
 }
 
-type MonthTxn = { id: string; date: string; name: string; amount: number };
+type MonthTxn = { id: string; date: string; name: string; amount: number; account: string };
 
 function MovimientosTab({
   recs,
@@ -988,7 +988,10 @@ function MovimientosTab({
                   <span className="fin-tx-amt">{money(t.amount)}</span>
                 </div>
                 <div className="fin-tx-bottom">
-                  <span className="fin-tx-date">{fmtDate(t.date)}</span>
+                  <span className="fin-tx-date">
+                    {fmtDate(t.date)}
+                    {t.account ? <span className="fin-tx-acct">{t.account}</span> : null}
+                  </span>
                   <select
                     className="fin-tx-select"
                     value={assigned?.id ?? ""}

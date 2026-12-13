@@ -77,12 +77,19 @@ function todayET(): string {
   }).format(new Date());
 }
 
-async function getMonthCharges(): Promise<{ charges: PlaidTxn[]; accounts: number }> {
+type PlaidAccount = { account_id: string; name?: string; official_name?: string; mask?: string };
+
+async function getMonthCharges(): Promise<{
+  charges: PlaidTxn[];
+  accounts: number;
+  accountNames: Record<string, string>;
+}> {
   const month = currentMonthKey(); // YYYY-MM
   const start = `${month}-01`;
   const end = todayET();
   const tokens = accessTokens();
   const all: PlaidTxn[] = [];
+  const accountNames: Record<string, string> = {};
   // One Plaid item (bank) per token — pull each and merge.
   for (const token of tokens) {
     let offset = 0;
@@ -96,13 +103,21 @@ async function getMonthCharges(): Promise<{ charges: PlaidTxn[]; accounts: numbe
       });
       const txns: PlaidTxn[] = json.transactions ?? [];
       all.push(...txns);
+      for (const a of (json.accounts ?? []) as PlaidAccount[]) {
+        const label = (a.name || a.official_name || "Cuenta").trim();
+        accountNames[a.account_id] = a.mask ? `${label} ••${a.mask}` : label;
+      }
       const total = json.total_transactions ?? offset + txns.length;
       offset += txns.length;
       if (txns.length === 0 || offset >= total) break;
     }
   }
   // charges = money out = positive amount in Plaid
-  return { charges: all.filter((t) => Number(t.amount) > 0), accounts: countAccounts(all) };
+  return {
+    charges: all.filter((t) => Number(t.amount) > 0),
+    accounts: countAccounts(all),
+    accountNames,
+  };
 }
 
 function countAccounts(txns: PlaidTxn[]): number {
@@ -110,15 +125,16 @@ function countAccounts(txns: PlaidTxn[]): number {
 }
 
 // Month's charges for the client (manual assignment tab), newest first.
-export type MonthTxn = { id: string; date: string; name: string; amount: number };
+export type MonthTxn = { id: string; date: string; name: string; amount: number; account: string };
 export async function getMonthTransactions(): Promise<MonthTxn[]> {
-  const { charges } = await getMonthCharges();
+  const { charges, accountNames } = await getMonthCharges();
   return charges
     .map((t) => ({
       id: t.transaction_id,
       date: t.date,
       name: (t.merchant_name || t.name || "—").trim(),
       amount: Math.abs(Number(t.amount)),
+      account: accountNames[t.account_id] || "Cuenta",
     }))
     .sort((a, b) => b.date.localeCompare(a.date));
 }
