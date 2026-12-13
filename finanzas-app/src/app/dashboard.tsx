@@ -36,7 +36,7 @@ function monthLabelLong(ym: string): string {
 const money = (n: number | null | undefined) =>
   (n ?? 0).toLocaleString("es-US", { style: "currency", currency: "USD" });
 
-type Tab = "inicio" | "recurrentes" | "deudas";
+type Tab = "inicio" | "recurrentes" | "banco" | "deudas";
 
 export default function Dashboard({ data }: { data: FinanceData }) {
   const [tab, setTab] = useState<Tab>("inicio");
@@ -84,7 +84,8 @@ export default function Dashboard({ data }: { data: FinanceData }) {
 
       <nav className="fin-tabs">
         <button className={tab === "inicio" ? "on" : ""} onClick={() => setTab("inicio")}>Inicio</button>
-        <button className={tab === "recurrentes" ? "on" : ""} onClick={() => setTab("recurrentes")}>Recurrentes</button>
+        <button className={tab === "recurrentes" ? "on" : ""} onClick={() => setTab("recurrentes")}>Recurr.</button>
+        <button className={tab === "banco" ? "on" : ""} onClick={() => setTab("banco")}>Banco</button>
         <button className={tab === "deudas" ? "on" : ""} onClick={() => setTab("deudas")}>Deudas</button>
       </nav>
 
@@ -92,6 +93,7 @@ export default function Dashboard({ data }: { data: FinanceData }) {
         <HomeTab recs={recs} people={people} savings={savings} onGo={setTab} />
       )}
       {tab === "recurrentes" && <RecurrentesTab recs={recs} onToggle={toggleRec} />}
+      {tab === "banco" && <MovimientosTab recs={recs} setRecs={setRecs} />}
       {tab === "deudas" && (
         <DeudasTab
           people={people}
@@ -871,6 +873,141 @@ function AddPersonDebt({
         </button>
       </div>
     </form>
+  );
+}
+
+type MonthTxn = { id: string; date: string; name: string; amount: number };
+
+function MovimientosTab({
+  recs,
+  setRecs,
+}: {
+  recs: FinanceData["recurrentes"];
+  setRecs: React.Dispatch<React.SetStateAction<FinanceData["recurrentes"]>>;
+}) {
+  const [txns, setTxns] = useState<MonthTxn[] | null>(null);
+  const [err, setErr] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  async function load() {
+    setLoading(true);
+    setErr("");
+    try {
+      const res = await fetch("/api/plaid/transactions", { cache: "no-store" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error ?? "error");
+      setTxns(data.transactions as MonthTxn[]);
+    } catch (e: any) {
+      setErr(e?.message ?? "error");
+      setTxns([]);
+    } finally {
+      setLoading(false);
+    }
+  }
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const activeRecs = useMemo(() => [...recs.mensual, ...recs.anual], [recs]);
+  const recByTx = useMemo(() => {
+    const m = new Map<string, Recurrente>();
+    activeRecs.forEach((r) => {
+      if (r.txId) m.set(r.txId, r);
+    });
+    return m;
+  }, [activeRecs]);
+
+  function patchRec(recId: string, patch: Partial<Recurrente>) {
+    setRecs((cur) => ({
+      ...cur,
+      mensual: cur.mensual.map((r) => (r.id === recId ? { ...r, ...patch } : r)),
+      anual: cur.anual.map((r) => (r.id === recId ? { ...r, ...patch } : r)),
+    }));
+  }
+  function post(body: any) {
+    return fetch("/api/recurrente", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }).catch(() => {});
+  }
+
+  function assign(txn: MonthTxn, recId: string) {
+    // free whichever recurrente currently holds this transaction
+    const prev = recByTx.get(txn.id);
+    if (prev && prev.id !== recId) {
+      patchRec(prev.id, {
+        txId: null, listoMes: false, ultimoCobro: null, ultimoMonto: null, priceChanged: false,
+      });
+      post({ op: "clear", id: prev.id });
+    }
+    if (recId) {
+      const rec = activeRecs.find((r) => r.id === recId);
+      const priceChanged = rec?.monto != null && Math.abs(txn.amount - rec.monto) > 0.01;
+      patchRec(recId, {
+        txId: txn.id, listoMes: true, ultimoCobro: txn.date, ultimoMonto: txn.amount, priceChanged,
+      });
+      post({ op: "assign", id: recId, date: txn.date, amount: txn.amount, txId: txn.id });
+    }
+  }
+
+  const fmtDate = (d: string) => {
+    const [, m, day] = d.split("-").map(Number);
+    return `${day} ${MESES[(m || 1) - 1]}`;
+  };
+
+  return (
+    <section className="fin-sec">
+      <div className="fin-card fin-sum">
+        <div className="fin-sum-top">
+          <span className="fin-label">Movimientos · {monthLabelLong(currentMonthKey())}</span>
+          <button className="fin-tx-refresh" onClick={load} aria-label="Recargar">
+            ↻
+          </button>
+        </div>
+        <span className="fin-hint" style={{ marginTop: 2 }}>
+          Toca el menú de cada cargo para asignarlo a su recurrente.
+        </span>
+      </div>
+
+      {loading && <p className="fin-muted">Cargando movimientos…</p>}
+      {err && <p className="fin-upload-err">No se pudieron cargar: {err}</p>}
+      {!loading && txns && txns.length === 0 && !err && (
+        <p className="fin-muted">No hay cargos este mes todavía.</p>
+      )}
+
+      {txns && txns.length > 0 && (
+        <ul className="fin-list">
+          {txns.map((t) => {
+            const assigned = recByTx.get(t.id);
+            return (
+              <li key={t.id} className={`fin-card fin-tx ${assigned ? "asignada" : ""}`}>
+                <div className="fin-tx-top">
+                  <span className="fin-tx-name">{t.name}</span>
+                  <span className="fin-tx-amt">{money(t.amount)}</span>
+                </div>
+                <div className="fin-tx-bottom">
+                  <span className="fin-tx-date">{fmtDate(t.date)}</span>
+                  <select
+                    className="fin-tx-select"
+                    value={assigned?.id ?? ""}
+                    onChange={(e) => assign(t, e.target.value)}
+                  >
+                    <option value="">— sin asignar —</option>
+                    {activeRecs.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }
 

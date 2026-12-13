@@ -102,6 +102,20 @@ function countAccounts(txns: PlaidTxn[]): number {
   return new Set(txns.map((t) => t.account_id)).size;
 }
 
+// Month's charges for the client (manual assignment tab), newest first.
+export type MonthTxn = { id: string; date: string; name: string; amount: number };
+export async function getMonthTransactions(): Promise<MonthTxn[]> {
+  const { charges } = await getMonthCharges();
+  return charges
+    .map((t) => ({
+      id: t.transaction_id,
+      date: t.date,
+      name: (t.merchant_name || t.name || "—").trim(),
+      amount: Math.abs(Number(t.amount)),
+    }))
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
+
 // ---- matching helpers -------------------------------------------------------
 function norm(s: string): string {
   return s
