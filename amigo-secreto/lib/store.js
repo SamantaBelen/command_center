@@ -1,23 +1,38 @@
-import { Redis } from "@upstash/redis";
+import { createClient } from "@supabase/supabase-js";
 
-const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
-const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
-const redis = url && token ? new Redis({ url, token }) : null;
+// Supabase como almacén key-value. Una sola tabla "amigo_kv" (key text PK, value jsonb).
+const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
+const key =
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  process.env.SUPABASE_KEY ||
+  process.env.SUPABASE_ANON_KEY;
 
-// Sin base de datos (solo para probar en local) se guarda en memoria.
+const supabase = url && key ? createClient(url, key, { auth: { persistSession: false } }) : null;
+
+const TABLE = "amigo_kv";
+
+// Sin Supabase (solo para probar en local) se guarda en memoria.
 const mem = globalThis.__amigoMem || (globalThis.__amigoMem = new Map());
 
-export const hasDb = !!redis;
+export const hasDb = !!supabase;
 
-export async function getKey(key) {
-  if (redis) return (await redis.get(key)) ?? null;
-  const v = mem.get(key);
+export async function getKey(k) {
+  if (supabase) {
+    const { data, error } = await supabase.from(TABLE).select("value").eq("key", k).maybeSingle();
+    if (error) throw new Error(error.message);
+    return data?.value ?? null;
+  }
+  const v = mem.get(k);
   return v === undefined ? null : structuredClone(v);
 }
 
-export async function setKey(key, value) {
-  if (redis) return redis.set(key, value);
-  mem.set(key, structuredClone(value));
+export async function setKey(k, value) {
+  if (supabase) {
+    const { error } = await supabase.from(TABLE).upsert({ key: k, value }, { onConflict: "key" });
+    if (error) throw new Error(error.message);
+    return;
+  }
+  mem.set(k, structuredClone(value));
 }
 
 export const GROUP_KEY = "amigo:group";
