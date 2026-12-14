@@ -299,8 +299,7 @@ function RecRow({ r, onToggle }: { r: Recurrente; onToggle: (r: Recurrente) => v
             {r.listoMes ? "Listo este mes" : r.cuando || "Pendiente"}
             {r.listoMes && r.txId && (r.ultimoCobro || r.ultimoMonto != null) && (
               <span className="fin-tx-link">
-                {" · "}
-                {r.ultimoCobro ? `${diaMes(r.ultimoCobro)} · ` : ""}
+                {" "}🔗 {r.ultimoCobro ? `${diaMes(r.ultimoCobro)} · ` : ""}
                 {money(Math.abs(r.ultimoMonto ?? 0))}
               </span>
             )}
