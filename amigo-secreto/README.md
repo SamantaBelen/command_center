@@ -4,9 +4,20 @@ Sorteo familiar con un link personal por persona: abre un sobre con el nombre qu
 
 ## Subirlo a Vercel
 
-1. Sube esta carpeta a un repo de GitHub e impórtalo en Vercel (New Project). Next.js se detecta solo.
-2. En el proyecto de Vercel: **Storage → Upstash (Redis) → Create/Connect**. Eso agrega `KV_REST_API_URL` y `KV_REST_API_TOKEN` sin hacer nada más.
-3. **Settings → Environment Variables**: agrega `ADMIN_KEY` con una clave que solo tú sepas.
+1. En Vercel (New Project) importa el repo y pon **Root Directory = `amigo-secreto`**. Next.js se detecta solo.
+2. **Base de datos (Supabase):** en tu proyecto de Supabase, abre el **SQL Editor** y corre:
+
+   ```sql
+   create table if not exists amigo_kv (
+     key text primary key,
+     value jsonb
+   );
+   ```
+
+3. **Settings → Environment Variables** en Vercel, agrega:
+   - `SUPABASE_URL` = la URL de tu proyecto (Supabase → Settings → API → Project URL).
+   - `SUPABASE_SERVICE_ROLE_KEY` = la *service_role* key (Supabase → Settings → API). Es secreta; solo vive en el servidor.
+   - `ADMIN_KEY` = una clave que solo tú sepas (para entrar al panel).
 4. Haz **Redeploy** para que tome las variables.
 
 ## Usarlo
@@ -27,4 +38,4 @@ Notas:
 npm install
 ADMIN_KEY=prueba npm run dev
 ```
-Sin Upstash, los datos se guardan en memoria (solo para probar).
+Sin Supabase, los datos se guardan en memoria (solo para probar).
