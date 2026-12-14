@@ -250,7 +250,9 @@ function AccountsCard() {
     load();
   }, []);
 
-  const total = (accounts ?? []).reduce((s, a) => s + (a.current ?? a.available ?? 0), 0);
+  // Preferir el "disponible" (lo que ves en el banco) y caer al actual.
+  const bal = (a: AccountBalance) => a.available ?? a.current ?? 0;
+  const total = (accounts ?? []).reduce((s, a) => s + bal(a), 0);
 
   return (
     <div className="fin-card fin-home-card">
@@ -275,7 +277,7 @@ function AccountsCard() {
             {accounts.map((a) => (
               <li key={a.id} className="fin-acct-row">
                 <span className="fin-acct-name">{a.name}</span>
-                <span className="fin-acct-bal">{money(a.current ?? a.available ?? 0)}</span>
+                <span className="fin-acct-bal">{money(bal(a))}</span>
               </li>
             ))}
           </ul>
