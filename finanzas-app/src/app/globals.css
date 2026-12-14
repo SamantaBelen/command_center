@@ -475,6 +475,16 @@ html, body {
 .fin-home-total .fin-bar-fill,
 .fin-home-total .fin-bar-fill.gold { background: #fff; }
 
+/* Inicio: tarjeta de cuentas (verde suave, sensación de banco) */
+.fin-home-accounts {
+  background: var(--green-bg);
+  border: 1px solid color-mix(in srgb, var(--green) 45%, transparent);
+}
+.fin-home-accounts .fin-home-card-amt,
+.fin-home-accounts .fin-acct-bal { color: var(--green); }
+.fin-home-accounts .fin-acct-row { border-top-color: color-mix(in srgb, var(--green) 28%, transparent); }
+.fin-home-accounts .fin-tx-refresh { border-color: color-mix(in srgb, var(--green) 40%, transparent); color: var(--green); }
+
 /* metas: borrar */
 .fin-goal-right { display: flex; align-items: center; gap: 6px; }
 .fin-goal-del {
