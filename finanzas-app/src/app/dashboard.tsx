@@ -164,6 +164,9 @@ function HomeTab({
         </span>
       </div>
 
+      {/* Cuentas del banco + conectar */}
+      <AccountsCard />
+
       {/* Recurrentes */}
       <button className="fin-card fin-home-card" onClick={() => onGo("recurrentes")}>
         <div className="fin-home-card-top">
@@ -218,6 +221,80 @@ function HomeTab({
   );
 }
 
+type AccountBalance = {
+  id: string;
+  name: string;
+  type: string | null;
+  available: number | null;
+  current: number | null;
+};
+
+function AccountsCard() {
+  const [accounts, setAccounts] = useState<AccountBalance[] | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  async function load() {
+    setLoading(true);
+    try {
+      const r = await fetch("/api/plaid/accounts", { cache: "no-store" });
+      const d = await r.json();
+      setAccounts((d.accounts as AccountBalance[]) ?? []);
+    } catch {
+      setAccounts([]);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  const total = (accounts ?? []).reduce((s, a) => s + (a.current ?? a.available ?? 0), 0);
+
+  return (
+    <div className="fin-card fin-home-card">
+      <div className="fin-home-card-top">
+        <span className="fin-home-card-title">🏦 Cuentas</span>
+        <button
+          className="fin-tx-refresh"
+          onClick={load}
+          disabled={loading}
+          aria-label="Actualizar saldos"
+        >
+          ↻
+        </button>
+      </div>
+
+      {loading && !accounts && <p className="fin-muted" style={{ marginTop: 6 }}>Cargando saldos…</p>}
+
+      {accounts && accounts.length > 0 && (
+        <>
+          <div className="fin-home-card-amt">{money(total)} <span className="fin-muted">en total</span></div>
+          <ul className="fin-acct-list">
+            {accounts.map((a) => (
+              <li key={a.id} className="fin-acct-row">
+                <span className="fin-acct-name">{a.name}</span>
+                <span className="fin-acct-bal">{money(a.current ?? a.available ?? 0)}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {accounts && accounts.length === 0 && !loading && (
+        <p className="fin-hint" style={{ marginTop: 6 }}>
+          Conecta tu banco para ver los saldos.
+        </p>
+      )}
+
+      <div style={{ marginTop: 10 }}>
+        <PlaidPanel onConnected={load} />
+      </div>
+    </div>
+  );
+}
+
 function RecurrentesTab({
   recs,
   onToggle,
@@ -250,7 +327,6 @@ function RecurrentesTab({
       </div>
 
       <div className="fin-banks">
-        <PlaidPanel />
         <UploadActivity />
       </div>
 

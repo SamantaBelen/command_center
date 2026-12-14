@@ -126,6 +126,36 @@ function countAccounts(txns: PlaidTxn[]): number {
   return new Set(txns.map((t) => t.account_id)).size;
 }
 
+// ---- balances ---------------------------------------------------------------
+export type AccountBalance = {
+  id: string;
+  name: string;
+  type: string | null;
+  available: number | null;
+  current: number | null;
+};
+
+// Current balance of every connected account (all banks in PLAID_ACCESS_TOKEN).
+export async function getAccountBalances(): Promise<AccountBalance[]> {
+  const tokens = accessTokens();
+  const out: AccountBalance[] = [];
+  for (const token of tokens) {
+    const json = await plaidPost<any>("/accounts/balance/get", { access_token: token });
+    for (const a of (json.accounts ?? []) as any[]) {
+      const base = (a.name || a.official_name || "Cuenta").trim();
+      const name = a.mask && !base.includes(a.mask) ? `${base} ••${a.mask}` : base;
+      out.push({
+        id: a.account_id,
+        name,
+        type: a.subtype || a.type || null,
+        available: a.balances?.available ?? null,
+        current: a.balances?.current ?? null,
+      });
+    }
+  }
+  return out;
+}
+
 // Month's charges for the client (manual assignment tab), newest first.
 export type MonthTxn = { id: string; date: string; name: string; amount: number; account: string };
 export async function getMonthTransactions(): Promise<MonthTxn[]> {

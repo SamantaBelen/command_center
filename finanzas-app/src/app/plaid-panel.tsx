@@ -30,7 +30,7 @@ function loadPlaid(): Promise<void> {
 
 // Just the bank connection (enrollment → access token). Matching is manual in
 // the "Banco" tab, so there is no auto-sync button here.
-export default function PlaidPanel() {
+export default function PlaidPanel({ onConnected }: { onConnected?: () => void } = {}) {
   const [open, setOpen] = useState(false);
   const [token, setToken] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
@@ -56,6 +56,7 @@ export default function PlaidPanel() {
             const data = await ex.json();
             if (!ex.ok) throw new Error(data?.error ?? "error");
             setToken(data.access_token);
+            onConnected?.();
           } catch (e: any) {
             setErr(e?.message ?? "error al intercambiar el token");
           }
