@@ -255,7 +255,7 @@ function AccountsCard() {
   const total = (accounts ?? []).reduce((s, a) => s + bal(a), 0);
 
   return (
-    <div className="fin-card fin-home-card">
+    <div className="fin-card fin-home-card fin-home-accounts">
       <div className="fin-home-card-top">
         <span className="fin-home-card-title">🏦 Cuentas</span>
         <button
