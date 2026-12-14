@@ -1,0 +1,172 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+export default function Admin() {
+  const [key, setKey] = useState("");
+  const [authed, setAuthed] = useState(false);
+  const [state, setState] = useState(null);
+  const [form, setForm] = useState({ title: "Amigo secreto familiar", budget: "", date: "", deadline: "miércoles", names: "", exclusions: "" });
+  const [msg, setMsg] = useState({ type: "", text: "" });
+  const [busy, setBusy] = useState(false);
+  const [origin, setOrigin] = useState("");
+
+  useEffect(() => {
+    setOrigin(window.location.origin);
+    try {
+      const k = localStorage.getItem("adminKey");
+      if (k) { setKey(k); fetchState(k); }
+    } catch {}
+  }, []);
+
+  async function call(method, k, body) {
+    const r = await fetch("/api/admin", {
+      method,
+      headers: { "Content-Type": "application/json", "x-admin-key": k },
+      body: body ? JSON.stringify(body) : undefined,
+      cache: "no-store",
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || "Error");
+    return j;
+  }
+
+  async function fetchState(k) {
+    try {
+      const j = await call("GET", k);
+      setAuthed(true);
+      try { localStorage.setItem("adminKey", k); } catch {}
+      setState(j);
+      if (j.group) {
+        setForm({
+          title: j.group.title, budget: j.group.budget, date: j.group.date, deadline: j.group.deadline,
+          names: j.group.people.map((p) => p.name).join("\n"),
+          exclusions: j.group.exclusions.map((e) => e.join(" - ")).join("\n"),
+        });
+      }
+    } catch (e) {
+      setMsg({ type: "error", text: e.message });
+    }
+  }
+
+  const set = (f) => (e) => setForm({ ...form, [f]: e.target.value });
+
+  async function doDraw() {
+    const again = state?.group;
+    if (again && !confirm("¿Volver a sortear? Los links siguen igual pero a cada uno le puede tocar otra persona. Las listas de deseos se mantienen.")) return;
+    setBusy(true); setMsg({ type: "", text: "" });
+    try {
+      const names = form.names.split("\n").map((s) => s.trim()).filter(Boolean);
+      const exclusions = form.exclusions.split("\n").map((s) => s.trim()).filter(Boolean)
+        .map((line) => line.split(/\s+-\s+|,/).map((s) => s.trim()));
+      if (exclusions.some((p) => p.length !== 2)) throw new Error('Escribe cada excepción así: "Ana - Luis"');
+      const j = await call("POST", key, { action: "draw", ...form, names, exclusions });
+      setState(j);
+      setMsg({ type: "ok", text: "¡Sorteo hecho! Manda a cada uno su link." });
+    } catch (e) {
+      setMsg({ type: "error", text: e.message });
+    } finally { setBusy(false); }
+  }
+
+  async function saveSettings() {
+    setBusy(true); setMsg({ type: "", text: "" });
+    try {
+      const j = await call("POST", key, { action: "settings", ...form });
+      setState(j);
+      setMsg({ type: "ok", text: "Datos guardados, sin cambiar el sorteo." });
+    } catch (e) {
+      setMsg({ type: "error", text: e.message });
+    } finally { setBusy(false); }
+  }
+
+  const linkFor = (p) => `${origin}/p/${p.token}`;
+  const waText = (p) => {
+    const g = state.group;
+    const lines = [
+      `¡Hola ${p.name}! 🎁`,
+      `Este es tu link personal del ${g.title}. Ábrelo y toca el sobre para ver a quién te tocó (¡es secreto!).`,
+      g.deadline ? `Ahí mismo escribe tu lista de deseos hasta el ${g.deadline}.` : `Ahí mismo escribe tu lista de deseos.`,
+      linkFor(p),
+    ];
+    return `https://wa.me/?text=${encodeURIComponent(lines.join("\n\n"))}`;
+  };
+
+  if (!authed) {
+    return (
+      <main className="wrap">
+        <p className="eyebrow">Organizadora</p>
+        <h1>Entrar</h1>
+        <label htmlFor="k">Clave de administradora</label>
+        <input id="k" type="password" value={key} onChange={(e) => setKey(e.target.value)} />
+        <button className="full" style={{ marginTop: 14 }} onClick={() => fetchState(key)}>Entrar</button>
+        {msg.text && <div className="error">{msg.text}</div>}
+      </main>
+    );
+  }
+
+  const g = state?.group;
+
+  return (
+    <main className="wrap">
+      <p className="eyebrow">Organizadora</p>
+      <h1>Armar el sorteo</h1>
+      {state && !state.hasDb && (
+        <div className="error">Falta conectar la base de datos (Upstash Redis). Sin ella nada se guarda en Vercel.</div>
+      )}
+
+      <section className="section panel">
+        <label htmlFor="t">Nombre del intercambio</label>
+        <input id="t" value={form.title} onChange={set("title")} />
+        <label htmlFor="d">Fecha del intercambio</label>
+        <input id="d" placeholder="Ej: 24 de diciembre" value={form.date} onChange={set("date")} />
+        <label htmlFor="b">Presupuesto</label>
+        <input id="b" placeholder="Ej: $50" value={form.budget} onChange={set("budget")} />
+        <label htmlFor="dl">Listas de deseos hasta el</label>
+        <input id="dl" placeholder="Ej: miércoles 16" value={form.deadline} onChange={set("deadline")} />
+
+        <label htmlFor="n">Participantes (uno por línea)</label>
+        <textarea id="n" placeholder={"Samanta\nMamá\nPapá\nAbuela"} value={form.names} onChange={set("names")} />
+
+        <label htmlFor="x">Quiénes no se pueden tocar entre sí (opcional)</label>
+        <p className="muted small" style={{ margin: "0 0 6px" }}>
+          Una pareja por línea, así: Mamá - Papá. Úsalo para parejas o para quien ayuda a alguien mayor a abrir su link.
+        </p>
+        <textarea id="x" style={{ minHeight: 90 }} placeholder="Mamá - Papá" value={form.exclusions} onChange={set("exclusions")} />
+
+        <div className="actions">
+          <button onClick={doDraw} disabled={busy}>{g ? "Volver a sortear" : "Hacer el sorteo"}</button>
+          {g && <button className="btn-ghost" onClick={saveSettings} disabled={busy}>Solo guardar datos</button>}
+        </div>
+        {msg.text && <div className={msg.type}>{msg.text}</div>}
+      </section>
+
+      {g && (
+        <section className="section">
+          <h2>Links para mandar</h2>
+          <p className="muted small" style={{ marginTop: 6 }}>
+            No abras los links de los demás o verás a quién les tocó. El botón verde abre WhatsApp con el mensaje listo; solo eliges a la persona.
+          </p>
+          <div className="panel" style={{ marginTop: 14, paddingTop: 6, paddingBottom: 6 }}>
+            {g.people.map((p) => (
+              <div className="person-row" key={p.id}>
+                <span className="name">{p.name}</span>
+                <span className={`badge ${p.wishCount ? "done" : ""}`}>
+                  {p.wishCount ? `${p.wishCount} idea${p.wishCount > 1 ? "s" : ""}` : "sin lista"}
+                </span>
+                <a className="btn btn-small wa" href={waText(p)} target="_blank" rel="noopener noreferrer">WhatsApp</a>
+                <button
+                  className="btn-small btn-ghost"
+                  onClick={async () => {
+                    try { await navigator.clipboard.writeText(linkFor(p)); setMsg({ type: "ok", text: `Link de ${p.name} copiado` }); } catch {}
+                  }}
+                >
+                  Copiar
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+    </main>
+  );
+}
