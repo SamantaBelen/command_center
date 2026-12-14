@@ -92,7 +92,7 @@ export default function Dashboard({ data }: { data: FinanceData }) {
         <button className={tab === "inicio" ? "on" : ""} onClick={() => setTab("inicio")}>Inicio</button>
         <button className={tab === "recurrentes" ? "on" : ""} onClick={() => setTab("recurrentes")}>Recurr.</button>
         <button className={tab === "banco" ? "on" : ""} onClick={() => setTab("banco")}>Banco</button>
-        <button className={tab === "deudas" ? "on" : ""} onClick={() => setTab("deudas")}>Deudas</button>
+        <button className={tab === "deudas" ? "on" : ""} onClick={() => setTab("deudas")}>Metas/Deudas</button>
       </nav>
 
       {tab === "inicio" && (
