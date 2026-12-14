@@ -328,10 +328,6 @@ function RecurrentesTab({
         </span>
       </div>
 
-      <div className="fin-banks">
-        <UploadActivity />
-      </div>
-
       <h2 className="fin-h2">Mensuales</h2>
       <ul className="fin-list">
         {recs.mensual.map((x) => (
