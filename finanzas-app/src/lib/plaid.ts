@@ -140,7 +140,18 @@ export async function getAccountBalances(): Promise<AccountBalance[]> {
   const tokens = accessTokens();
   const out: AccountBalance[] = [];
   for (const token of tokens) {
-    const json = await plaidPost<any>("/accounts/balance/get", { access_token: token });
+    let json: any;
+    try {
+      // Pide a Plaid un saldo no más viejo que 1h: si el cacheado es más viejo,
+      // fuerza a Plaid a traer el saldo actual del banco (no el congelado).
+      json = await plaidPost<any>("/accounts/balance/get", {
+        access_token: token,
+        options: { min_last_updated_datetime: new Date(Date.now() - 60 * 60 * 1000).toISOString() },
+      });
+    } catch {
+      // Si el banco no soporta esa opción, pide el saldo normal.
+      json = await plaidPost<any>("/accounts/balance/get", { access_token: token });
+    }
     for (const a of (json.accounts ?? []) as any[]) {
       const base = (a.name || a.official_name || "Cuenta").trim();
       const name = a.mask && !base.includes(a.mask) ? `${base} ••${a.mask}` : base;
