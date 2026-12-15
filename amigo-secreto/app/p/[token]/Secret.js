@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { fechaLarga } from "@/lib/fmt";
+import { fechaLarga, conSigno } from "@/lib/fmt";
 
 const safeLink = (l) => (/^https?:\/\//i.test(l || "") ? l : null);
 
@@ -96,7 +96,7 @@ export default function Secret({ token }) {
       {(data.date || data.budget) && (
         <div className="chips">
           {data.date && <span className="chip">📅 {fechaLarga(data.date)}</span>}
-          {data.budget && <span className="chip">💰 {data.budget}</span>}
+          {data.budget && <span className="chip">💰 {conSigno(data.budget)}</span>}
         </div>
       )}
 
