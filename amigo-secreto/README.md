@@ -16,7 +16,7 @@ Sorteo familiar con un link personal por persona: abre un sobre con el nombre qu
 
 3. **Settings → Environment Variables** en Vercel, agrega:
    - `SUPABASE_URL` = la URL de tu proyecto (Supabase → Settings → API → Project URL).
-   - `SUPABASE_SERVICE_ROLE_KEY` = la *service_role* key (Supabase → Settings → API). Es secreta; solo vive en el servidor.
+   - `SUPABASE_SECRET_KEY` = la **secret key** (`sb_secret_...`) de Supabase → Settings → API Keys. Es solo-servidor y salta RLS. (En proyectos viejos equivale a la *service_role*; también se acepta `SUPABASE_SERVICE_ROLE_KEY`.) **No uses la publishable key.**
    - `ADMIN_KEY` = una clave que solo tú sepas (para entrar al panel).
 4. Haz **Redeploy** para que tome las variables.
 
