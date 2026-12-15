@@ -79,7 +79,7 @@ function todayET(): string {
 
 type PlaidAccount = { account_id: string; name?: string; official_name?: string; mask?: string };
 
-async function getMonthCharges(): Promise<{
+async function getMonthCharges(refresh = false): Promise<{
   charges: PlaidTxn[];
   accounts: number;
   accountNames: Record<string, string>;
@@ -90,6 +90,15 @@ async function getMonthCharges(): Promise<{
   const tokens = accessTokens();
   const all: PlaidTxn[] = [];
   const accountNames: Record<string, string> = {};
+  // Pide a Plaid sincronizar las transacciones más recientes del banco antes de
+  // leerlas (si no, devuelve las cacheadas). Best-effort: no truena si falla.
+  if (refresh) {
+    await Promise.all(
+      tokens.map((token) =>
+        plaidPost<any>("/transactions/refresh", { access_token: token }).catch(() => {})
+      )
+    );
+  }
   // One Plaid item (bank) per token — pull each and merge.
   for (const token of tokens) {
     let offset = 0;
@@ -170,7 +179,7 @@ export async function getAccountBalances(): Promise<AccountBalance[]> {
 // Month's charges for the client (manual assignment tab), newest first.
 export type MonthTxn = { id: string; date: string; name: string; amount: number; account: string };
 export async function getMonthTransactions(): Promise<MonthTxn[]> {
-  const { charges, accountNames } = await getMonthCharges();
+  const { charges, accountNames } = await getMonthCharges(true);
   return charges
     .map((t) => ({
       id: t.transaction_id,
