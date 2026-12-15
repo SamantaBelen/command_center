@@ -38,7 +38,8 @@ export default function Secret({ token }) {
 
   useEffect(() => {
     load(true);
-    try { if (localStorage.getItem("abierto:" + token)) setOpen(true); } catch {}
+    // A propósito NO recordamos si ya se abrió: al refrescar, el sobre vuelve a
+    // estar cerrado (privacidad, por si alguien más ve la pantalla).
     const onVis = () => document.visibilityState === "visible" && load(false);
     document.addEventListener("visibilitychange", onVis);
     const id = setInterval(() => load(false), 60000);
@@ -47,7 +48,6 @@ export default function Secret({ token }) {
 
   const openEnvelope = () => {
     setOpen(true);
-    try { localStorage.setItem("abierto:" + token, "1"); } catch {}
   };
 
   const update = (i, field, value) => {
