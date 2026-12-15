@@ -14,6 +14,8 @@ Sorteo familiar con un link personal por persona: abre un sobre con el nombre qu
    );
    ```
 
+   **Para las fotos** (opcional pero recomendado): en Supabase → **Storage → New bucket**, crea un bucket **público** llamado `amigo`. (Si usas otro nombre, pon `SUPABASE_BUCKET` en Vercel con ese nombre.)
+
 3. **Settings → Environment Variables** en Vercel, agrega:
    - `SUPABASE_URL` = la URL de tu proyecto (Supabase → Settings → API → Project URL).
    - `SUPABASE_SECRET_KEY` = la **secret key** (`sb_secret_...`) de Supabase → Settings → API Keys. Es solo-servidor y salta RLS. (En proyectos viejos equivale a la *service_role*; también se acepta `SUPABASE_SERVICE_ROLE_KEY`.) **No uses la publishable key.**

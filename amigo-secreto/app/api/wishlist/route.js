@@ -15,9 +15,11 @@ export async function POST(req) {
       const text = String(it?.text ?? "").trim().slice(0, 200);
       let link = String(it?.link ?? "").trim().slice(0, 600);
       if (link && !/^https?:\/\//i.test(link)) link = "https://" + link;
-      return { text, link };
+      let image = String(it?.image ?? "").trim().slice(0, 600);
+      if (image && !/^https?:\/\//i.test(image)) image = "";
+      return { text, link, image };
     })
-    .filter((it) => it.text || it.link);
+    .filter((it) => it.text || it.link || it.image);
 
   const saved = { items, updatedAt: new Date().toISOString() };
   await setKey(wishKey(me.id), saved);

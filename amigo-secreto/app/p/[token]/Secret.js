@@ -22,6 +22,7 @@ export default function Secret({ token }) {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState("");
   const [dirty, setDirty] = useState(false);
+  const [uploading, setUploading] = useState(-1);
 
   const load = useCallback(async (first) => {
     try {
@@ -52,6 +53,49 @@ export default function Secret({ token }) {
   const update = (i, field, value) => {
     setItems((list) => list.map((it, k) => (k === i ? { ...it, [field]: value } : it)));
     setDirty(true); setSaved("");
+  };
+
+  // Achica la foto en el navegador antes de subirla (más rápido y liviano).
+  const downscale = (file, max = 1200, quality = 0.82) =>
+    new Promise((resolve, reject) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        let { width, height } = img;
+        if (width > max || height > max) {
+          const s = max / Math.max(width, height);
+          width = Math.round(width * s);
+          height = Math.round(height * s);
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        canvas.getContext("2d").drawImage(img, 0, 0, width, height);
+        URL.revokeObjectURL(url);
+        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("no blob"))), "image/jpeg", quality);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("no se pudo leer la imagen")); };
+      img.src = url;
+    });
+
+  const pickImage = async (i, file) => {
+    if (!file) return;
+    setUploading(i); setSaved("");
+    try {
+      const blob = await downscale(file);
+      const res = await fetch(`/api/upload?t=${encodeURIComponent(token)}`, {
+        method: "POST",
+        headers: { "Content-Type": "image/jpeg" },
+        body: blob,
+      });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error || "No se pudo subir");
+      update(i, "image", j.url);
+    } catch {
+      setSaved("No se pudo subir la foto. Intenta otra vez.");
+    } finally {
+      setUploading(-1);
+    }
   };
 
   const save = async () => {
@@ -139,6 +183,11 @@ export default function Secret({ token }) {
                   {wishes.map((w, i) => (
                     <li className="wish" key={i}>
                       {w.text && <div>{w.text}</div>}
+                      {safeLink(w.image) && (
+                        <a href={w.image} target="_blank" rel="noopener noreferrer nofollow">
+                          <img src={w.image} alt="" className="wish-thumb big" />
+                        </a>
+                      )}
                       {safeLink(w.link) && (
                         <a href={w.link} target="_blank" rel="noopener noreferrer nofollow">
                           Ver en {shortHost(w.link)} ↗
@@ -194,6 +243,26 @@ export default function Secret({ token }) {
                   </button>
                 )}
               </div>
+
+              {it.image ? (
+                <div className="img-row">
+                  <img src={it.image} alt="" className="wish-thumb" />
+                  <button className="remove" onClick={() => update(i, "image", "")}>
+                    Quitar foto
+                  </button>
+                </div>
+              ) : (
+                <label className="file-btn">
+                  {uploading === i ? "Subiendo foto…" : "📷 Agregar foto (opcional)"}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    disabled={uploading === i}
+                    onChange={(e) => { pickImage(i, e.target.files?.[0]); e.target.value = ""; }}
+                  />
+                </label>
+              )}
             </div>
           ))}
         </div>
