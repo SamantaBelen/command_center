@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { fechaLarga } from "@/lib/fmt";
 
 const safeLink = (l) => (/^https?:\/\//i.test(l || "") ? l : null);
 
@@ -94,7 +95,7 @@ export default function Secret({ token }) {
       <h1>Hola, {data.me.name}</h1>
       {(data.date || data.budget) && (
         <div className="chips">
-          {data.date && <span className="chip">📅 {data.date}</span>}
+          {data.date && <span className="chip">📅 {fechaLarga(data.date)}</span>}
           {data.budget && <span className="chip">💰 {data.budget}</span>}
         </div>
       )}
@@ -160,7 +161,7 @@ export default function Secret({ token }) {
       <section className="section">
         <h2>Tu lista de deseos</h2>
         <p className="muted small" style={{ marginTop: 6 }}>
-          Escribe ideas de lo que te gustaría{data.deadline ? ` (hasta el ${data.deadline})` : ""}. Quien te regala las verá
+          Escribe ideas de lo que te gustaría{data.deadline ? ` (hasta el ${fechaLarga(data.deadline)})` : ""}. Quien te regala las verá
           aquí, y puedes cambiarlas cuando quieras.
         </p>
 
