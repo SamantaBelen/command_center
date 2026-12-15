@@ -232,15 +232,23 @@ type AccountBalance = {
 function AccountsCard() {
   const [accounts, setAccounts] = useState<AccountBalance[] | null>(null);
   const [loading, setLoading] = useState(true);
+  const [err, setErr] = useState("");
+  const [updatedAt, setUpdatedAt] = useState<string>("");
 
   async function load() {
     setLoading(true);
+    setErr("");
     try {
       const r = await fetch("/api/plaid/accounts", { cache: "no-store" });
       const d = await r.json();
       setAccounts((d.accounts as AccountBalance[]) ?? []);
+      if (d.error) setErr(String(d.error));
+      setUpdatedAt(
+        new Date().toLocaleTimeString("es-US", { hour: "numeric", minute: "2-digit" })
+      );
     } catch {
       setAccounts([]);
+      setErr("No se pudo conectar");
     } finally {
       setLoading(false);
     }
@@ -281,12 +289,21 @@ function AccountsCard() {
               </li>
             ))}
           </ul>
+          {updatedAt && (
+            <p className="fin-hint" style={{ marginTop: 8 }}>Actualizado {updatedAt}</p>
+          )}
         </>
       )}
 
-      {accounts && accounts.length === 0 && !loading && (
+      {accounts && accounts.length === 0 && !loading && !err && (
         <p className="fin-hint" style={{ marginTop: 6 }}>
           Conecta tu banco para ver los saldos.
+        </p>
+      )}
+
+      {err && (
+        <p className="fin-upload-err" style={{ marginTop: 6 }}>
+          No se pudieron actualizar los saldos: {err}
         </p>
       )}
 
