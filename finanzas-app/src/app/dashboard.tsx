@@ -1138,7 +1138,7 @@ function MovimientosTab({
           </button>
         </div>
         <span className="fin-hint" style={{ marginTop: 2 }}>
-          Asigna el recurrente y la categoría de cada cargo.
+          Asigna el recurrente y la categoría de cada cargo. · v2 (Ahorros/Favor)
         </span>
       </div>
 
