@@ -144,6 +144,19 @@ textarea { min-height: 140px; resize: vertical; }
 .edit-row { display: flex; gap: 8px; }
 .remove { background: transparent; color: var(--muted); border: 1.5px solid var(--line); min-height: 40px; padding: 6px 12px; font-size: 15px; }
 .remove:hover { background: var(--paper-2); }
+
+/* Foto opcional en cada deseo */
+.file-btn {
+  display: inline-flex; align-items: center; gap: 6px; width: fit-content;
+  margin: 0; font-weight: 700; font-size: 14px; color: var(--red);
+  border: 2px dashed var(--red); border-radius: 10px; padding: 8px 12px; cursor: pointer;
+}
+.img-row { display: flex; align-items: center; gap: 10px; }
+.wish-thumb {
+  width: 64px; height: 64px; object-fit: cover; border-radius: 10px;
+  border: 1px solid var(--line); display: block;
+}
+.wish-thumb.big { width: 100%; max-width: 220px; height: auto; margin: 8px 0; }
 .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
 
 /* ---------- Admin ---------- */
