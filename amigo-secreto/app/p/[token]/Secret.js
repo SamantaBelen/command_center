@@ -246,7 +246,9 @@ export default function Secret({ token }) {
 
               {it.image ? (
                 <div className="img-row">
-                  <img src={it.image} alt="" className="wish-thumb" />
+                  <a href={it.image} target="_blank" rel="noopener noreferrer" aria-label="Ver la foto en grande">
+                    <img src={it.image} alt="" className="wish-thumb" />
+                  </a>
                   <button className="remove" onClick={() => update(i, "image", "")}>
                     Quitar foto
                   </button>
