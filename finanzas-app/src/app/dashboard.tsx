@@ -1002,7 +1002,13 @@ const CATEGORIAS = [
   "Pagos",
   "Comisiones",
   "Otros",
+  "Ahorros",
+  "Favor (me pagan)",
 ];
+const CAT_AHORROS = "Ahorros";
+const CAT_FAVOR = "Favor (me pagan)";
+// Estas no cuentan como gasto real.
+const NO_GASTO = new Set([CAT_AHORROS, CAT_FAVOR]);
 
 function MovimientosTab({
   recs,
@@ -1014,6 +1020,7 @@ function MovimientosTab({
   const [txns, setTxns] = useState<MonthTxn[] | null>(null);
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(true);
+  const [showAhorros, setShowAhorros] = useState(false);
 
   async function load() {
     setLoading(true);
@@ -1096,15 +1103,29 @@ function MovimientosTab({
     return `${day} ${MESES[(m || 1) - 1]}`;
   };
 
-  // Resumen del mes por categoría (de mayor a menor).
-  const porCategoria = useMemo(() => {
-    const m = new Map<string, number>();
-    (txns ?? []).forEach((t) => m.set(t.category, (m.get(t.category) ?? 0) + t.amount));
-    return [...m.entries()].sort((a, b) => b[1] - a[1]);
+  // Resumen del mes: gasto real por categoría (excluye ahorros y favores).
+  const resumen = useMemo(() => {
+    const gasto = new Map<string, number>();
+    let ahorros = 0;
+    let favor = 0;
+    (txns ?? []).forEach((t) => {
+      if (t.category === CAT_AHORROS) { ahorros += t.amount; return; }
+      if (t.category === CAT_FAVOR) { favor += t.amount; return; }
+      gasto.set(t.category, (gasto.get(t.category) ?? 0) + t.amount);
+    });
+    const rows = [...gasto.entries()].sort((a, b) => b[1] - a[1]);
+    const total = rows.reduce((s, [, v]) => s + v, 0);
+    return { rows, total, ahorros, favor };
   }, [txns]);
-  const totalMes = useMemo(
-    () => (txns ?? []).reduce((s, t) => s + t.amount, 0),
+
+  // Los "Ahorros" se ocultan de la lista (salvo que pidas verlos).
+  const ocultos = useMemo(
+    () => (txns ?? []).filter((t) => t.category === CAT_AHORROS),
     [txns]
+  );
+  const visibles = useMemo(
+    () => (txns ?? []).filter((t) => showAhorros || t.category !== CAT_AHORROS),
+    [txns, showAhorros]
   );
 
   return (
@@ -1121,23 +1142,40 @@ function MovimientosTab({
         </span>
       </div>
 
-      {porCategoria.length > 0 && (
+      {resumen.rows.length > 0 && (
         <div className="fin-card">
           <div className="fin-sum-top">
             <span className="fin-label">En qué gastas este mes</span>
-            <span className="fin-sum-amt">{money(totalMes)}</span>
+            <span className="fin-sum-amt">{money(resumen.total)}</span>
           </div>
           <ul className="fin-cat-list">
-            {porCategoria.map(([cat, monto]) => (
+            {resumen.rows.map(([cat, monto]) => (
               <li key={cat} className="fin-cat-row">
                 <div className="fin-cat-top">
                   <span className="fin-cat-name">{cat}</span>
                   <span className="fin-cat-amt">{money(monto)}</span>
                 </div>
-                <Bar pct={totalMes ? (monto / totalMes) * 100 : 0} tone="gold" />
+                <Bar pct={resumen.total ? (monto / resumen.total) * 100 : 0} tone="gold" />
               </li>
             ))}
           </ul>
+          {(resumen.favor > 0 || resumen.ahorros > 0) && (
+            <div className="fin-cat-aparte">
+              <span className="fin-hint">No cuenta como gasto:</span>
+              {resumen.favor > 0 && (
+                <div className="fin-cat-top">
+                  <span className="fin-cat-name">🤝 Favores (me pagan)</span>
+                  <span className="fin-cat-amt">{money(resumen.favor)}</span>
+                </div>
+              )}
+              {resumen.ahorros > 0 && (
+                <div className="fin-cat-top">
+                  <span className="fin-cat-name">🏦 Ahorros</span>
+                  <span className="fin-cat-amt">{money(resumen.ahorros)}</span>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -1147,9 +1185,17 @@ function MovimientosTab({
         <p className="fin-muted">No hay cargos este mes todavía.</p>
       )}
 
-      {txns && txns.length > 0 && (
+      {ocultos.length > 0 && (
+        <button className="fin-link-btn" onClick={() => setShowAhorros((v) => !v)}>
+          {showAhorros
+            ? "Ocultar ahorros"
+            : `Ver ${ocultos.length} movimiento${ocultos.length > 1 ? "s" : ""} de ahorros ocultos`}
+        </button>
+      )}
+
+      {visibles.length > 0 && (
         <ul className="fin-list">
-          {txns.map((t) => {
+          {visibles.map((t) => {
             const assigned = recByTx.get(t.id);
             return (
               <li key={t.id} className={`fin-card fin-tx ${assigned ? "asignada" : ""}`}>

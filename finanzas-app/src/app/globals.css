@@ -544,3 +544,13 @@ html, body {
 .fin-cat-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 4px; }
 .fin-cat-name { font-size: 13.5px; }
 .fin-cat-amt { font-weight: 700; font-size: 14px; white-space: nowrap; }
+.fin-cat-aparte {
+  margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line);
+  display: flex; flex-direction: column; gap: 6px;
+}
+.fin-cat-aparte .fin-cat-name, .fin-cat-aparte .fin-cat-amt { color: var(--muted); font-weight: 600; }
+.fin-link-btn {
+  align-self: flex-start; background: none; border: none; padding: 2px 0;
+  color: var(--muted); font-size: 13px; font-family: inherit; cursor: pointer;
+  text-decoration: underline;
+}
