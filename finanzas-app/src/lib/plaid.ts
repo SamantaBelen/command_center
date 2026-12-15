@@ -77,6 +77,12 @@ function todayET(): string {
   }).format(new Date());
 }
 
+// Suma n días a una fecha YYYY-MM-DD.
+function addDays(iso: string, n: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+
 type PlaidAccount = { account_id: string; name?: string; official_name?: string; mask?: string };
 
 async function getMonthCharges(refresh = false): Promise<{
@@ -86,7 +92,8 @@ async function getMonthCharges(refresh = false): Promise<{
 }> {
   const month = currentMonthKey(); // YYYY-MM
   const start = `${month}-01`;
-  const end = todayET();
+  // +1 día de colchón para no cortar cargos de hoy / pendientes por zona horaria.
+  const end = addDays(todayET(), 1);
   const tokens = accessTokens();
   const all: PlaidTxn[] = [];
   const accountNames: Record<string, string> = {};
