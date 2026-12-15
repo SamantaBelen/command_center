@@ -458,3 +458,65 @@ export async function clearRecurrente(id: string): Promise<void> {
     },
   });
 }
+
+// ---- category overrides (manual) -------------------------------------------
+const TX_CATEGORIES_DB =
+  process.env.NOTION_TX_CATEGORIES_DB ?? "4372cd384e9781aab09ee355ae302e3c";
+
+// Map of Plaid txId -> categoría manual, for a given month (YYYY-MM).
+export async function getTxCategoryOverrides(month: string): Promise<Record<string, string>> {
+  try {
+    const rows = await queryAll(TX_CATEGORIES_DB, {
+      filter: { property: "Mes", rich_text: { equals: month } },
+    });
+    const out: Record<string, string> = {};
+    for (const r of rows) {
+      const pr = r.properties || {};
+      const txId = txt(pr["Tx id"]);
+      const cat = sel(pr["Categoría"]);
+      if (txId && cat) out[txId] = cat;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+// Set (or clear) the manual category of a transaction. Upserts by Tx id.
+export async function setTxCategory(
+  txId: string,
+  category: string | null,
+  name: string,
+  isoDate: string,
+  month: string,
+): Promise<void> {
+  const existing = await queryAll(TX_CATEGORIES_DB, {
+    filter: { property: "Tx id", title: { equals: txId } },
+  });
+  const page = existing[0];
+
+  // Sin categoría = volver a la automática: borra la fila si existe.
+  if (!category) {
+    if (page) await notion.pages.update({ page_id: page.id, archived: true });
+    return;
+  }
+
+  if (page) {
+    await notion.pages.update({
+      page_id: page.id,
+      properties: { "Categoría": { select: { name: category } } },
+    });
+    return;
+  }
+
+  await notion.pages.create({
+    parent: { database_id: TX_CATEGORIES_DB },
+    properties: {
+      "Tx id": { title: [{ text: { content: txId } }] },
+      "Categoría": { select: { name: category } },
+      "Nombre": { rich_text: [{ text: { content: name.slice(0, 200) } }] },
+      "Fecha": isoDate ? { date: { start: isoDate } } : { date: null },
+      "Mes": { rich_text: [{ text: { content: month } }] },
+    },
+  });
+}

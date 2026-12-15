@@ -532,3 +532,15 @@ html, body {
 }
 .fin-tx-select:focus { outline: none; border-color: var(--burgundy); }
 .fin-tx.asignada .fin-tx-select { border-color: var(--green); background: var(--card); }
+
+/* categoría por transacción */
+.fin-tx-cat { display: flex; align-items: center; gap: 8px; }
+.fin-tx-cat-label { font-size: 11.5px; color: var(--muted); flex: 0 0 auto; }
+.fin-tx-cat .fin-tx-select { flex: 1 1 auto; }
+.fin-tx-select.manual { border-color: var(--gold); }
+
+/* resumen por categoría (en qué gastas este mes) */
+.fin-cat-list { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.fin-cat-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 4px; }
+.fin-cat-name { font-size: 13.5px; }
+.fin-cat-amt { font-weight: 700; font-size: 14px; white-space: nowrap; }
