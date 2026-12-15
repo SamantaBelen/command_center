@@ -12,3 +12,10 @@ export function fechaLarga(s) {
   const [, , mo, d] = m;
   return `${Number(d)} de ${MESES[Number(mo) - 1]}`;
 }
+
+// Antepone "$" si no lo trae ya (evita "$$50").
+export function conSigno(s) {
+  const str = String(s ?? "").trim();
+  if (!str) return str;
+  return str.startsWith("$") ? str : `$${str}`;
+}

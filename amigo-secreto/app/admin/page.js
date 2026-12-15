@@ -121,7 +121,19 @@ export default function Admin() {
         <label htmlFor="d">Fecha del intercambio</label>
         <input id="d" type="date" value={form.date} onChange={set("date")} />
         <label htmlFor="b">Presupuesto</label>
-        <input id="b" placeholder="Ej: $50" value={form.budget} onChange={set("budget")} />
+        <div className="money-field">
+          <span className="money-sign">$</span>
+          <input
+            id="b"
+            type="number"
+            min="0"
+            step="1"
+            inputMode="decimal"
+            placeholder="50"
+            value={form.budget}
+            onChange={set("budget")}
+          />
+        </div>
         <label htmlFor="dl">Listas de deseos hasta el</label>
         <input id="dl" type="date" value={form.deadline} onChange={set("deadline")} />
 
