@@ -977,7 +977,32 @@ function AddPersonDebt({
   );
 }
 
-type MonthTxn = { id: string; date: string; name: string; amount: number; account: string };
+type MonthTxn = {
+  id: string;
+  date: string;
+  name: string;
+  amount: number;
+  account: string;
+  category: string;
+  categoryManual?: boolean;
+};
+
+const CATEGORIAS = [
+  "Comida",
+  "Entretenimiento",
+  "Transporte",
+  "Compras",
+  "Servicios",
+  "Salud",
+  "Cuidado personal",
+  "Hogar",
+  "Viajes",
+  "Préstamos",
+  "Transferencias",
+  "Pagos",
+  "Comisiones",
+  "Otros",
+];
 
 function MovimientosTab({
   recs,
@@ -1053,10 +1078,34 @@ function MovimientosTab({
     }
   }
 
+  function setCategory(txn: MonthTxn, cat: string) {
+    setTxns((cur) =>
+      (cur ?? []).map((t) =>
+        t.id === txn.id ? { ...t, category: cat, categoryManual: true } : t
+      )
+    );
+    fetch("/api/categoria", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ txId: txn.id, category: cat, name: txn.name, date: txn.date }),
+    }).catch(() => {});
+  }
+
   const fmtDate = (d: string) => {
     const [, m, day] = d.split("-").map(Number);
     return `${day} ${MESES[(m || 1) - 1]}`;
   };
+
+  // Resumen del mes por categoría (de mayor a menor).
+  const porCategoria = useMemo(() => {
+    const m = new Map<string, number>();
+    (txns ?? []).forEach((t) => m.set(t.category, (m.get(t.category) ?? 0) + t.amount));
+    return [...m.entries()].sort((a, b) => b[1] - a[1]);
+  }, [txns]);
+  const totalMes = useMemo(
+    () => (txns ?? []).reduce((s, t) => s + t.amount, 0),
+    [txns]
+  );
 
   return (
     <section className="fin-sec">
@@ -1068,9 +1117,29 @@ function MovimientosTab({
           </button>
         </div>
         <span className="fin-hint" style={{ marginTop: 2 }}>
-          Toca el menú de cada cargo para asignarlo a su recurrente.
+          Asigna el recurrente y la categoría de cada cargo.
         </span>
       </div>
+
+      {porCategoria.length > 0 && (
+        <div className="fin-card">
+          <div className="fin-sum-top">
+            <span className="fin-label">En qué gastas este mes</span>
+            <span className="fin-sum-amt">{money(totalMes)}</span>
+          </div>
+          <ul className="fin-cat-list">
+            {porCategoria.map(([cat, monto]) => (
+              <li key={cat} className="fin-cat-row">
+                <div className="fin-cat-top">
+                  <span className="fin-cat-name">{cat}</span>
+                  <span className="fin-cat-amt">{money(monto)}</span>
+                </div>
+                <Bar pct={totalMes ? (monto / totalMes) * 100 : 0} tone="gold" />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {loading && <p className="fin-muted">Cargando movimientos…</p>}
       {err && <p className="fin-upload-err">No se pudieron cargar: {err}</p>}
@@ -1103,6 +1172,18 @@ function MovimientosTab({
                       <option key={r.id} value={r.id}>
                         {r.name} · {money(r.monto)}
                       </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="fin-tx-cat">
+                  <span className="fin-tx-cat-label">Categoría</span>
+                  <select
+                    className={`fin-tx-select ${t.categoryManual ? "manual" : ""}`}
+                    value={t.category}
+                    onChange={(e) => setCategory(t, e.target.value)}
+                  >
+                    {CATEGORIAS.map((c) => (
+                      <option key={c} value={c}>{c}</option>
                     ))}
                   </select>
                 </div>

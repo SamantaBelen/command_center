@@ -56,7 +56,69 @@ type PlaidTxn = {
   name: string;
   merchant_name?: string | null;
   amount: number; // POSITIVE = money out (a charge) in Plaid
+  personal_finance_category?: { primary?: string } | null;
+  category?: string[] | null; // categoría vieja de Plaid (fallback)
 };
+
+// Categorías en español que se muestran y se pueden elegir.
+export const CATEGORIAS = [
+  "Comida",
+  "Entretenimiento",
+  "Transporte",
+  "Compras",
+  "Servicios",
+  "Salud",
+  "Cuidado personal",
+  "Hogar",
+  "Viajes",
+  "Préstamos",
+  "Transferencias",
+  "Pagos",
+  "Comisiones",
+  "Otros",
+] as const;
+
+const PFC_ES: Record<string, string> = {
+  FOOD_AND_DRINK: "Comida",
+  ENTERTAINMENT: "Entretenimiento",
+  TRANSPORTATION: "Transporte",
+  TRAVEL: "Viajes",
+  GENERAL_MERCHANDISE: "Compras",
+  PERSONAL_CARE: "Cuidado personal",
+  MEDICAL: "Salud",
+  RENT_AND_UTILITIES: "Servicios",
+  HOME_IMPROVEMENT: "Hogar",
+  GENERAL_SERVICES: "Servicios",
+  LOAN_PAYMENTS: "Préstamos",
+  BANK_FEES: "Comisiones",
+  TRANSFER_OUT: "Transferencias",
+  TRANSFER_IN: "Transferencias",
+  INCOME: "Otros",
+  GOVERNMENT_AND_NON_PROFIT: "Otros",
+};
+
+const LEGACY_ES: Record<string, string> = {
+  "Food and Drink": "Comida",
+  Restaurants: "Comida",
+  Travel: "Viajes",
+  Transportation: "Transporte",
+  Transfer: "Transferencias",
+  Payment: "Pagos",
+  Shops: "Compras",
+  Recreation: "Entretenimiento",
+  Service: "Servicios",
+  Healthcare: "Salud",
+  "Bank Fees": "Comisiones",
+};
+
+// Categoría automática (en español) de una transacción de Plaid.
+function autoCategoria(t: PlaidTxn): string {
+  const pfc = t.personal_finance_category?.primary;
+  if (pfc && PFC_ES[pfc]) return PFC_ES[pfc];
+  const legacy = t.category?.[0];
+  if (legacy && LEGACY_ES[legacy]) return LEGACY_ES[legacy];
+  return "Otros";
+}
 
 // One token per connected bank. PLAID_ACCESS_TOKEN can hold several, separated
 // by comma or whitespace, so more than one bank shows up.
@@ -115,7 +177,7 @@ async function getMonthCharges(refresh = false): Promise<{
         access_token: token,
         start_date: start,
         end_date: end,
-        options: { count: 500, offset },
+        options: { count: 500, offset, include_personal_finance_category: true },
       });
       const txns: PlaidTxn[] = json.transactions ?? [];
       all.push(...txns);
@@ -184,7 +246,14 @@ export async function getAccountBalances(): Promise<AccountBalance[]> {
 }
 
 // Month's charges for the client (manual assignment tab), newest first.
-export type MonthTxn = { id: string; date: string; name: string; amount: number; account: string };
+export type MonthTxn = {
+  id: string;
+  date: string;
+  name: string;
+  amount: number;
+  account: string;
+  category: string; // categoría automática (en español)
+};
 export async function getMonthTransactions(): Promise<MonthTxn[]> {
   const { charges, accountNames } = await getMonthCharges(true);
   return charges
@@ -194,6 +263,7 @@ export async function getMonthTransactions(): Promise<MonthTxn[]> {
       name: (t.merchant_name || t.name || "—").trim(),
       amount: Math.abs(Number(t.amount)),
       account: accountNames[t.account_id] || "Cuenta",
+      category: autoCategoria(t),
     }))
     .sort((a, b) => b.date.localeCompare(a.date));
 }
