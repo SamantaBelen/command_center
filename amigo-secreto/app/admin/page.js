@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { fechaLarga } from "@/lib/fmt";
 
 export default function Admin() {
   const [key, setKey] = useState("");
   const [authed, setAuthed] = useState(false);
   const [state, setState] = useState(null);
-  const [form, setForm] = useState({ title: "Amigo secreto familiar", budget: "", date: "", deadline: "miércoles", names: "", exclusions: "" });
+  const [form, setForm] = useState({ title: "Amigo secreto familiar", budget: "", date: "", deadline: "", names: "", exclusions: "" });
   const [msg, setMsg] = useState({ type: "", text: "" });
   const [busy, setBusy] = useState(false);
   const [origin, setOrigin] = useState("");
@@ -85,7 +86,7 @@ export default function Admin() {
     const lines = [
       `¡Hola ${p.name}! 🎁`,
       `Este es tu link personal del ${g.title}. Ábrelo y toca el sobre para ver a quién te tocó (¡es secreto!).`,
-      g.deadline ? `Ahí mismo escribe tu lista de deseos hasta el ${g.deadline}.` : `Ahí mismo escribe tu lista de deseos.`,
+      g.deadline ? `Ahí mismo escribe tu lista de deseos hasta el ${fechaLarga(g.deadline)}.` : `Ahí mismo escribe tu lista de deseos.`,
       linkFor(p),
     ];
     return `https://wa.me/?text=${encodeURIComponent(lines.join("\n\n"))}`;
@@ -118,11 +119,11 @@ export default function Admin() {
         <label htmlFor="t">Nombre del intercambio</label>
         <input id="t" value={form.title} onChange={set("title")} />
         <label htmlFor="d">Fecha del intercambio</label>
-        <input id="d" placeholder="Ej: 24 de diciembre" value={form.date} onChange={set("date")} />
+        <input id="d" type="date" value={form.date} onChange={set("date")} />
         <label htmlFor="b">Presupuesto</label>
         <input id="b" placeholder="Ej: $50" value={form.budget} onChange={set("budget")} />
         <label htmlFor="dl">Listas de deseos hasta el</label>
-        <input id="dl" placeholder="Ej: miércoles 16" value={form.deadline} onChange={set("deadline")} />
+        <input id="dl" type="date" value={form.deadline} onChange={set("deadline")} />
 
         <label htmlFor="n">Participantes (uno por línea)</label>
         <textarea id="n" placeholder={"Samanta\nMamá\nPapá\nAbuela"} value={form.names} onChange={set("names")} />
