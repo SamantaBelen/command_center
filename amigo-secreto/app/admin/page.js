@@ -10,6 +10,7 @@ export default function Admin() {
   const [form, setForm] = useState({ title: "Amigo secreto familiar", budget: "", date: "", deadline: "", names: "", exclusions: "" });
   const [msg, setMsg] = useState({ type: "", text: "" });
   const [busy, setBusy] = useState(false);
+  const [verify, setVerify] = useState(null);
   const [origin, setOrigin] = useState("");
 
   useEffect(() => {
@@ -64,6 +65,16 @@ export default function Admin() {
       const j = await call("POST", key, { action: "draw", ...form, names, exclusions });
       setState(j);
       setMsg({ type: "ok", text: "¡Sorteo hecho! Manda a cada uno su link." });
+    } catch (e) {
+      setMsg({ type: "error", text: e.message });
+    } finally { setBusy(false); }
+  }
+
+  async function doVerify() {
+    setBusy(true); setMsg({ type: "", text: "" });
+    try {
+      const j = await call("POST", key, { action: "verify" });
+      setVerify(j.verify);
     } catch (e) {
       setMsg({ type: "error", text: e.message });
     } finally { setBusy(false); }
@@ -159,6 +170,30 @@ export default function Admin() {
           <p className="muted small" style={{ marginTop: 6 }}>
             No abras los links de los demás o verás a quién les tocó. El botón verde abre WhatsApp con el mensaje listo; solo eliges a la persona.
           </p>
+
+          <div style={{ marginTop: 12 }}>
+            <button className="btn-ghost" onClick={doVerify} disabled={busy}>
+              Verificar distribución
+            </button>
+          </div>
+          {verify && (
+            <div className="panel" style={{ marginTop: 10 }}>
+              <p style={{ margin: 0, fontWeight: 800 }}>
+                {verify.todoBien ? "✓ Todo bien repartido" : "⚠️ Hay un problema en el sorteo"}
+              </p>
+              <ul className="check-list">
+                <li>{verify.todosDan ? "✓" : "✗"} Cada quien le regala a una persona ({verify.personas} en total)</li>
+                <li>{verify.todosReciben ? "✓" : "✗"} Cada quien recibe de una persona</li>
+                <li>{verify.nadieASiMismo ? "✓" : "✗"} Nadie se regala a sí mismo</li>
+                <li>{verify.exclusionesOk ? "✓" : "✗"} Las parejas que no se tocan se respetaron</li>
+                <li>📝 {verify.conLista} de {verify.personas} ya pusieron al menos un deseo</li>
+              </ul>
+              {!verify.todoBien && <p className="muted small">Vuelve a sortear para corregirlo.</p>}
+              <p className="muted small" style={{ marginTop: 6 }}>
+                Esta revisión no te muestra a quién le tocó a quién — sigue siendo secreto.
+              </p>
+            </div>
+          )}
           <div className="panel" style={{ marginTop: 14, paddingTop: 6, paddingBottom: 6 }}>
             {g.people.map((p) => (
               <div className="person-row" key={p.id}>

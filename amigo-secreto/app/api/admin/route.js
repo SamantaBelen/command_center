@@ -60,6 +60,36 @@ export async function POST(req) {
     return NextResponse.json(await summary(updated));
   }
 
+  // Revisa que el sorteo esté bien repartido SIN revelar las asignaciones.
+  if (body.action === "verify") {
+    if (!existing) return NextResponse.json({ error: "Primero haz el sorteo" }, { status: 400 });
+    const ids = existing.people.map((p) => p.id);
+    const idSet = new Set(ids);
+    const a = existing.assignments || {};
+    const receivers = ids.map((id) => a[id]);
+
+    const todosDan = ids.every((id) => a[id] && idSet.has(a[id]));
+    const recvSet = new Set(receivers.filter((r) => idSet.has(r)));
+    const todosReciben = recvSet.size === ids.length;
+    const nadieASiMismo = ids.every((id) => a[id] !== id);
+
+    const byName = new Map(existing.people.map((p) => [p.name, p.id]));
+    let exclusionesOk = true;
+    for (const [n1, n2] of existing.exclusions || []) {
+      const i1 = byName.get(n1);
+      const i2 = byName.get(n2);
+      if (i1 && i2 && (a[i1] === i2 || a[i2] === i1)) exclusionesOk = false;
+    }
+
+    const counts = await Promise.all(existing.people.map((p) => getWishes(p.id).then((w) => w.items.length)));
+    const conLista = counts.filter((n) => n > 0).length;
+
+    const todoBien = todosDan && todosReciben && nadieASiMismo && exclusionesOk;
+    return NextResponse.json({
+      verify: { personas: ids.length, todoBien, todosDan, todosReciben, nadieASiMismo, exclusionesOk, conLista },
+    });
+  }
+
   if (body.action !== "draw") return NextResponse.json({ error: "Acción desconocida" }, { status: 400 });
 
   // Personas: se reutiliza el link de quien ya estaba, así no cambian.
