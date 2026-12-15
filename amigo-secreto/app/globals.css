@@ -45,6 +45,8 @@ h2 { font-size: 24px; }
 
 .section { margin-top: 36px; }
 .panel { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+.check-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.check-list li { font-size: 14.5px; }
 
 button, .btn {
   font: inherit; font-weight: 700; border: 0; cursor: pointer;
