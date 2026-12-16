@@ -554,3 +554,13 @@ html, body {
   color: var(--muted); font-size: 13px; font-family: inherit; cursor: pointer;
   text-decoration: underline;
 }
+
+/* por conciliar (favores) */
+.fin-conc { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.fin-conc-row {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 10px 12px; border-radius: 10px; font-weight: 600; font-size: 14px;
+}
+.fin-conc-row.deben { background: var(--green-bg); color: var(--green); }
+.fin-conc-row.debes { background: var(--red-bg); color: var(--red); }
+.fin-conc-row .fin-cat-amt { color: inherit; }
