@@ -997,18 +997,26 @@ const CATEGORIAS = [
   "Cuidado personal",
   "Hogar",
   "Viajes",
+  "Productividad",
   "Préstamos",
   "Transferencias",
   "Pagos",
   "Comisiones",
   "Otros",
   "Ahorros",
-  "Favor (me pagan)",
+  "Favor: me deben",
+  "Favor: yo debo",
+  "Favor: conciliado",
 ];
 const CAT_AHORROS = "Ahorros";
-const CAT_FAVOR = "Favor (me pagan)";
-// Estas no cuentan como gasto real.
-const NO_GASTO = new Set([CAT_AHORROS, CAT_FAVOR]);
+const FAVOR_ME_DEBEN = "Favor: me deben";
+const FAVOR_YO_DEBO = "Favor: yo debo";
+// Un favor es cualquier categoría que empiece con "Favor" (incluye la vieja
+// "Favor (me pagan)", que se trata como "me deben").
+const esFavor = (c: string) => c.startsWith("Favor");
+const esMeDeben = (c: string) => c === FAVOR_ME_DEBEN || c === "Favor (me pagan)";
+// Ocultas de la lista y que no cuentan como gasto: ahorros y favores.
+const esOculto = (c: string) => c === CAT_AHORROS || esFavor(c);
 
 function MovimientosTab({
   recs,
@@ -1107,24 +1115,28 @@ function MovimientosTab({
   const resumen = useMemo(() => {
     const gasto = new Map<string, number>();
     let ahorros = 0;
-    let favor = 0;
+    let teDeben = 0; // favores pendientes de cobrar
+    let debes = 0; // favores pendientes de pagar
     (txns ?? []).forEach((t) => {
-      if (t.category === CAT_AHORROS) { ahorros += t.amount; return; }
-      if (t.category === CAT_FAVOR) { favor += t.amount; return; }
-      gasto.set(t.category, (gasto.get(t.category) ?? 0) + t.amount);
+      const c = t.category;
+      if (c === CAT_AHORROS) { ahorros += t.amount; return; }
+      if (esMeDeben(c)) { teDeben += t.amount; return; }
+      if (c === FAVOR_YO_DEBO) { debes += t.amount; return; }
+      if (esFavor(c)) return; // conciliado u otro favor: no cuenta ni queda pendiente
+      gasto.set(c, (gasto.get(c) ?? 0) + t.amount);
     });
     const rows = [...gasto.entries()].sort((a, b) => b[1] - a[1]);
     const total = rows.reduce((s, [, v]) => s + v, 0);
-    return { rows, total, ahorros, favor };
+    return { rows, total, ahorros, teDeben, debes };
   }, [txns]);
 
-  // Los "Ahorros" se ocultan de la lista (salvo que pidas verlos).
+  // Ahorros y favores se ocultan de la lista (salvo que pidas verlos).
   const ocultos = useMemo(
-    () => (txns ?? []).filter((t) => t.category === CAT_AHORROS),
+    () => (txns ?? []).filter((t) => esOculto(t.category)),
     [txns]
   );
   const visibles = useMemo(
-    () => (txns ?? []).filter((t) => showAhorros || t.category !== CAT_AHORROS),
+    () => (txns ?? []).filter((t) => showAhorros || !esOculto(t.category)),
     [txns, showAhorros]
   );
 
@@ -1138,7 +1150,7 @@ function MovimientosTab({
           </button>
         </div>
         <span className="fin-hint" style={{ marginTop: 2 }}>
-          Asigna el recurrente y la categoría de cada cargo. · v2 (Ahorros/Favor)
+          Asigna el recurrente y la categoría de cada cargo. · v3 (favores)
         </span>
       </div>
 
@@ -1159,23 +1171,38 @@ function MovimientosTab({
               </li>
             ))}
           </ul>
-          {(resumen.favor > 0 || resumen.ahorros > 0) && (
+          {resumen.ahorros > 0 && (
             <div className="fin-cat-aparte">
               <span className="fin-hint">No cuenta como gasto:</span>
-              {resumen.favor > 0 && (
-                <div className="fin-cat-top">
-                  <span className="fin-cat-name">🤝 Favores (me pagan)</span>
-                  <span className="fin-cat-amt">{money(resumen.favor)}</span>
-                </div>
-              )}
-              {resumen.ahorros > 0 && (
-                <div className="fin-cat-top">
-                  <span className="fin-cat-name">🏦 Ahorros</span>
-                  <span className="fin-cat-amt">{money(resumen.ahorros)}</span>
-                </div>
-              )}
+              <div className="fin-cat-top">
+                <span className="fin-cat-name">🏦 Ahorros</span>
+                <span className="fin-cat-amt">{money(resumen.ahorros)}</span>
+              </div>
             </div>
           )}
+        </div>
+      )}
+
+      {(resumen.teDeben > 0 || resumen.debes > 0) && (
+        <div className="fin-card">
+          <span className="fin-label">🤝 Por conciliar (favores)</span>
+          <div className="fin-conc">
+            {resumen.teDeben > 0 && (
+              <div className="fin-conc-row deben">
+                <span>Te deben</span>
+                <span className="fin-cat-amt">{money(resumen.teDeben)}</span>
+              </div>
+            )}
+            {resumen.debes > 0 && (
+              <div className="fin-conc-row debes">
+                <span>Debes</span>
+                <span className="fin-cat-amt">{money(resumen.debes)}</span>
+              </div>
+            )}
+          </div>
+          <span className="fin-hint" style={{ marginTop: 6 }}>
+            Cuando se salde, cambia ese cargo a "Favor: conciliado" y sale de aquí.
+          </span>
         </div>
       )}
 
@@ -1188,8 +1215,8 @@ function MovimientosTab({
       {ocultos.length > 0 && (
         <button className="fin-link-btn" onClick={() => setShowAhorros((v) => !v)}>
           {showAhorros
-            ? "Ocultar ahorros"
-            : `Ver ${ocultos.length} movimiento${ocultos.length > 1 ? "s" : ""} de ahorros ocultos`}
+            ? "Ocultar ahorros y favores"
+            : `Ver ${ocultos.length} oculto${ocultos.length > 1 ? "s" : ""} (ahorros y favores)`}
         </button>
       )}
 
