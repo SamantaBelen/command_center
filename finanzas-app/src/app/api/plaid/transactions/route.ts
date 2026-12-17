@@ -13,12 +13,12 @@ export async function GET() {
       getMonthTransactions(),
       getTxCategoryOverrides(month),
     ]);
-    // La categoría manual (si existe) gana sobre la automática de Plaid.
-    const merged = transactions.map((t) => ({
-      ...t,
-      category: overrides[t.id] ?? t.category,
-      categoryManual: !!overrides[t.id],
-    }));
+    // La categoría manual gana sobre la automática. Si el cargo ya se posteó
+    // (id nuevo), busca también por el id pendiente anterior para no perderla.
+    const merged = transactions.map((t) => {
+      const manual = overrides[t.id] ?? (t.pendingId ? overrides[t.pendingId] : undefined);
+      return { ...t, category: manual ?? t.category, categoryManual: !!manual };
+    });
     return NextResponse.json({ transactions: merged });
   } catch (e: any) {
     return NextResponse.json({ error: e?.message ?? "error" }, { status: 500 });

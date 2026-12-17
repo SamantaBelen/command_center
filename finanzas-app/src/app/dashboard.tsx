@@ -985,6 +985,7 @@ type MonthTxn = {
   account: string;
   category: string;
   categoryManual?: boolean;
+  pendingId?: string | null;
 };
 
 const CATEGORIAS = [
@@ -1076,7 +1077,8 @@ function MovimientosTab({
 
   function assign(txn: MonthTxn, recId: string) {
     // free whichever recurrente currently holds this transaction
-    const prev = recByTx.get(txn.id);
+    const prev =
+      recByTx.get(txn.id) ?? (txn.pendingId ? recByTx.get(txn.pendingId) : undefined);
     if (prev && prev.id !== recId) {
       patchRec(prev.id, {
         txId: null, listoMes: false, ultimoCobro: null, ultimoMonto: null, priceChanged: false,
@@ -1150,7 +1152,7 @@ function MovimientosTab({
           </button>
         </div>
         <span className="fin-hint" style={{ marginTop: 2 }}>
-          Asigna el recurrente y la categoría de cada cargo. · v3 (favores)
+          Asigna el recurrente y la categoría de cada cargo. · v4 (solo ...5244)
         </span>
       </div>
 
@@ -1223,7 +1225,8 @@ function MovimientosTab({
       {visibles.length > 0 && (
         <ul className="fin-list">
           {visibles.map((t) => {
-            const assigned = recByTx.get(t.id);
+            const assigned =
+              recByTx.get(t.id) ?? (t.pendingId ? recByTx.get(t.pendingId) : undefined);
             return (
               <li key={t.id} className={`fin-card fin-tx ${assigned ? "asignada" : ""}`}>
                 <div className="fin-tx-top">
