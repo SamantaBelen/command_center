@@ -58,7 +58,13 @@ type PlaidTxn = {
   amount: number; // POSITIVE = money out (a charge) in Plaid
   personal_finance_category?: { primary?: string } | null;
   category?: string[] | null; // categoría vieja de Plaid (fallback)
+  // Cuando un cargo pendiente se postea, Plaid le da un id NUEVO y referencia el
+  // id pendiente aquí. Se usa para no perder la categoría/recurrente asignados.
+  pending_transaction_id?: string | null;
 };
+
+// Solo mostramos en Banco la cuenta principal (checking). La otra confunde.
+const MAIN_ACCOUNT_MASK = process.env.PLAID_MAIN_ACCOUNT_MASK ?? "5244";
 
 // Categorías en español que se muestran y se pueden elegir.
 export const CATEGORIAS = [
@@ -151,6 +157,7 @@ async function getMonthCharges(refresh = false): Promise<{
   charges: PlaidTxn[];
   accounts: number;
   accountNames: Record<string, string>;
+  accountMask: Record<string, string>;
 }> {
   const month = currentMonthKey(); // YYYY-MM
   const start = `${month}-01`;
@@ -159,6 +166,7 @@ async function getMonthCharges(refresh = false): Promise<{
   const tokens = accessTokens();
   const all: PlaidTxn[] = [];
   const accountNames: Record<string, string> = {};
+  const accountMask: Record<string, string> = {};
   // Pide a Plaid sincronizar las transacciones más recientes del banco antes de
   // leerlas (si no, devuelve las cacheadas). Best-effort: no truena si falla.
   if (refresh) {
@@ -186,6 +194,7 @@ async function getMonthCharges(refresh = false): Promise<{
         // Plaid's name sometimes already ends in the last digits — don't repeat them.
         accountNames[a.account_id] =
           a.mask && !base.includes(a.mask) ? `${base} ••${a.mask}` : base;
+        if (a.mask) accountMask[a.account_id] = a.mask;
       }
       const total = json.total_transactions ?? offset + txns.length;
       offset += txns.length;
@@ -197,6 +206,7 @@ async function getMonthCharges(refresh = false): Promise<{
     charges: all.filter((t) => Number(t.amount) > 0),
     accounts: countAccounts(all),
     accountNames,
+    accountMask,
   };
 }
 
@@ -253,10 +263,13 @@ export type MonthTxn = {
   amount: number;
   account: string;
   category: string; // categoría automática (en español)
+  pendingId: string | null; // id del cargo pendiente del que vino (si aplica)
 };
 export async function getMonthTransactions(): Promise<MonthTxn[]> {
-  const { charges, accountNames } = await getMonthCharges(true);
+  const { charges, accountNames, accountMask } = await getMonthCharges(true);
   return charges
+    // Solo la cuenta principal (checking ...5244); la otra confunde.
+    .filter((t) => accountMask[t.account_id] === MAIN_ACCOUNT_MASK)
     .map((t) => ({
       id: t.transaction_id,
       date: t.date,
@@ -264,6 +277,7 @@ export async function getMonthTransactions(): Promise<MonthTxn[]> {
       amount: Math.abs(Number(t.amount)),
       account: accountNames[t.account_id] || "Cuenta",
       category: autoCategoria(t),
+      pendingId: t.pending_transaction_id ?? null,
     }))
     .sort((a, b) => b.date.localeCompare(a.date));
 }
