@@ -551,6 +551,17 @@ html, body {
 .fin-cat-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 4px; }
 .fin-cat-name { font-size: 13.5px; }
 .fin-cat-amt { font-weight: 700; font-size: 14px; white-space: nowrap; }
+.fin-cat-fijo { color: var(--burgundy); font-weight: 600; font-size: 12.5px; }
+/* barra de dos tonos: variable (dorado) con la parte fija (recurrente) encima */
+.fin-catbar { position: relative; height: 8px; background: var(--tile); border-radius: 999px; overflow: hidden; }
+.fin-catbar-var, .fin-catbar-fijo {
+  position: absolute; left: 0; top: 0; height: 100%; border-radius: 999px; transition: width 0.3s ease;
+}
+.fin-catbar-var { background: var(--gold); }
+.fin-catbar-fijo { background: var(--burgundy); }
+.fin-dot { display: inline-block; width: 9px; height: 9px; border-radius: 999px; vertical-align: middle; margin-right: 2px; }
+.fin-dot.fijo { background: var(--burgundy); }
+.fin-dot.var { background: var(--gold); }
 .fin-cat-aparte {
   margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line);
   display: flex; flex-direction: column; gap: 6px;
