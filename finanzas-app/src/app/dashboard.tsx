@@ -1121,24 +1121,32 @@ function MovimientosTab({
     return `${day} ${MESES[(m || 1) - 1]}`;
   };
 
-  // Resumen del mes: gasto real por categoría (excluye ahorros y favores).
+  const esRecurrente = (t: MonthTxn) =>
+    recByTx.has(t.id) || (!!t.pendingId && recByTx.has(t.pendingId));
+
+  // Resumen del mes: gasto real por categoría (excluye ahorros y favores),
+  // y dentro de cada una cuánto es de recurrentes (fijo) vs variable.
   const resumen = useMemo(() => {
-    const gasto = new Map<string, number>();
+    const gasto = new Map<string, { total: number; fijo: number }>();
     let ahorros = 0;
     let teDeben = 0; // favores pendientes de cobrar
     let debes = 0; // favores pendientes de pagar
+    let fijoTotal = 0;
     (txns ?? []).forEach((t) => {
       const c = t.category;
       if (c === CAT_AHORROS) { ahorros += t.amount; return; }
       if (esMeDeben(c)) { teDeben += t.amount; return; }
       if (c === FAVOR_YO_DEBO) { debes += t.amount; return; }
       if (esFavor(c)) return; // conciliado u otro favor: no cuenta ni queda pendiente
-      gasto.set(c, (gasto.get(c) ?? 0) + t.amount);
+      const cur = gasto.get(c) ?? { total: 0, fijo: 0 };
+      cur.total += t.amount;
+      if (esRecurrente(t)) { cur.fijo += t.amount; fijoTotal += t.amount; }
+      gasto.set(c, cur);
     });
-    const rows = [...gasto.entries()].sort((a, b) => b[1] - a[1]);
-    const total = rows.reduce((s, [, v]) => s + v, 0);
-    return { rows, total, ahorros, teDeben, debes };
-  }, [txns]);
+    const rows = [...gasto.entries()].sort((a, b) => b[1].total - a[1].total);
+    const total = rows.reduce((s, [, v]) => s + v.total, 0);
+    return { rows, total, ahorros, teDeben, debes, fijoTotal };
+  }, [txns, recByTx]);
 
   // Ahorros y favores se ocultan de la lista (salvo que pidas verlos).
   const ocultos = useMemo(
@@ -1179,7 +1187,7 @@ function MovimientosTab({
         <span className="fin-hint" style={{ marginTop: 2 }}>
           {puedeSiguiente
             ? "Mes pasado — usa las flechas para volver al actual."
-            : "Asigna el recurrente y la categoría de cada cargo. · v5 (meses)"}
+            : "Asigna el recurrente y la categoría de cada cargo. · v6 (fijo/variable)"}
         </span>
       </div>
 
@@ -1189,14 +1197,35 @@ function MovimientosTab({
             <span className="fin-label">En qué gastas este mes</span>
             <span className="fin-sum-amt">{money(resumen.total)}</span>
           </div>
+          {resumen.fijoTotal > 0 && (
+            <span className="fin-hint" style={{ marginTop: 2 }}>
+              <span className="fin-dot fijo" /> Fijo (recurrentes) {money(resumen.fijoTotal)}
+              {"  ·  "}
+              <span className="fin-dot var" /> Variable {money(resumen.total - resumen.fijoTotal)}
+            </span>
+          )}
           <ul className="fin-cat-list">
-            {resumen.rows.map(([cat, monto]) => (
+            {resumen.rows.map(([cat, v]) => (
               <li key={cat} className="fin-cat-row">
                 <div className="fin-cat-top">
                   <span className="fin-cat-name">{cat}</span>
-                  <span className="fin-cat-amt">{money(monto)}</span>
+                  <span className="fin-cat-amt">
+                    {money(v.total)}
+                    {v.fijo > 0 && (
+                      <span className="fin-cat-fijo"> · 🔁 {money(v.fijo)}</span>
+                    )}
+                  </span>
                 </div>
-                <Bar pct={resumen.total ? (monto / resumen.total) * 100 : 0} tone="gold" />
+                <div className="fin-catbar">
+                  <div
+                    className="fin-catbar-var"
+                    style={{ width: `${resumen.total ? (v.total / resumen.total) * 100 : 0}%` }}
+                  />
+                  <div
+                    className="fin-catbar-fijo"
+                    style={{ width: `${resumen.total ? (v.fijo / resumen.total) * 100 : 0}%` }}
+                  />
+                </div>
               </li>
             ))}
           </ul>
