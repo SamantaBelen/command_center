@@ -463,23 +463,37 @@ export async function clearRecurrente(id: string): Promise<void> {
 const TX_CATEGORIES_DB =
   process.env.NOTION_TX_CATEGORIES_DB ?? "4372cd384e9781aab09ee355ae302e3c";
 
-// Map of Plaid txId -> categoría manual, for a given month (YYYY-MM).
-export async function getTxCategoryOverrides(month: string): Promise<Record<string, string>> {
+// Firma estable de una transacción: fecha + nombre (no cambian aunque Plaid le
+// cambie el id). Se usa para no perder la categoría asignada.
+export function txSignature(date: string, name: string): string {
+  return `${date}|${(name || "").slice(0, 200).trim().toLowerCase()}`;
+}
+
+export type TxCategoryOverrides = {
+  byId: Record<string, string>;
+  bySig: Record<string, string>;
+};
+
+// Todas las categorías manuales, indexadas por id y por firma (fecha+nombre).
+export async function getTxCategoryOverrides(_month?: string): Promise<TxCategoryOverrides> {
+  const byId: Record<string, string> = {};
+  const bySig: Record<string, string> = {};
   try {
-    const rows = await queryAll(TX_CATEGORIES_DB, {
-      filter: { property: "Mes", rich_text: { equals: month } },
-    });
-    const out: Record<string, string> = {};
+    const rows = await queryAll(TX_CATEGORIES_DB, {});
     for (const r of rows) {
       const pr = r.properties || {};
       const txId = txt(pr["Tx id"]);
       const cat = sel(pr["Categoría"]);
-      if (txId && cat) out[txId] = cat;
+      if (!cat) continue;
+      if (txId) byId[txId] = cat;
+      const fecha = dstart(pr["Fecha"]);
+      const nombre = txt(pr["Nombre"]);
+      if (fecha && nombre) bySig[txSignature(fecha, nombre)] = cat;
     }
-    return out;
   } catch {
-    return {};
+    /* tabla no accesible: sin overrides */
   }
+  return { byId, bySig };
 }
 
 // Set (or clear) the manual category of a transaction. Upserts by Tx id.

@@ -1187,7 +1187,7 @@ function MovimientosTab({
         <span className="fin-hint" style={{ marginTop: 2 }}>
           {puedeSiguiente
             ? "Mes pasado — usa las flechas para volver al actual."
-            : "Asigna el recurrente y la categoría de cada cargo. · v6 (fijo/variable)"}
+            : "Asigna el recurrente y la categoría de cada cargo. · v7 (categorías estables)"}
         </span>
       </div>
 
