@@ -153,23 +153,31 @@ function addDays(iso: string, n: number): string {
 
 type PlaidAccount = { account_id: string; name?: string; official_name?: string; mask?: string };
 
-async function getMonthCharges(refresh = false): Promise<{
+// Último día de un mes YYYY-MM, como YYYY-MM-DD.
+function lastDayOfMonth(month: string): string {
+  const [y, m] = month.split("-").map(Number);
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+}
+
+async function getMonthCharges(
+  refresh = false,
+  month: string = currentMonthKey(),
+): Promise<{
   charges: PlaidTxn[];
   accounts: number;
   accountNames: Record<string, string>;
   accountMask: Record<string, string>;
 }> {
-  const month = currentMonthKey(); // YYYY-MM
+  const esActual = month === currentMonthKey();
   const start = `${month}-01`;
-  // +1 día de colchón para no cortar cargos de hoy / pendientes por zona horaria.
-  const end = addDays(todayET(), 1);
+  // Mes actual: hasta hoy+1 (colchón para pendientes). Mes pasado: fin de mes.
+  const end = esActual ? addDays(todayET(), 1) : lastDayOfMonth(month);
   const tokens = accessTokens();
   const all: PlaidTxn[] = [];
   const accountNames: Record<string, string> = {};
   const accountMask: Record<string, string> = {};
-  // Pide a Plaid sincronizar las transacciones más recientes del banco antes de
-  // leerlas (si no, devuelve las cacheadas). Best-effort: no truena si falla.
-  if (refresh) {
+  // Solo tiene sentido forzar sincronización para el mes actual.
+  if (refresh && esActual) {
     await Promise.all(
       tokens.map((token) =>
         plaidPost<any>("/transactions/refresh", { access_token: token }).catch(() => {})
@@ -265,8 +273,8 @@ export type MonthTxn = {
   category: string; // categoría automática (en español)
   pendingId: string | null; // id del cargo pendiente del que vino (si aplica)
 };
-export async function getMonthTransactions(): Promise<MonthTxn[]> {
-  const { charges, accountNames, accountMask } = await getMonthCharges(true);
+export async function getMonthTransactions(month: string = currentMonthKey()): Promise<MonthTxn[]> {
+  const { charges, accountNames, accountMask } = await getMonthCharges(true, month);
   return charges
     // Solo la cuenta principal (checking ...5244); la otra confunde.
     .filter((t) => accountMask[t.account_id] === MAIN_ACCOUNT_MASK)

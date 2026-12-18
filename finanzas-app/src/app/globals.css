@@ -498,6 +498,13 @@ html, body {
 .fin-goal-del:hover { color: var(--red); background: var(--red-bg); }
 
 /* ---------- Banco: movimientos del mes ---------- */
+.fin-month-nav { display: flex; align-items: center; gap: 4px; }
+.fin-month-arrow {
+  background: var(--tile); border: 1px solid var(--line); border-radius: 999px;
+  width: 26px; height: 26px; font-size: 16px; line-height: 1;
+  color: var(--ink); cursor: pointer; padding: 0;
+}
+.fin-month-arrow:disabled { opacity: 0.3; cursor: default; }
 .fin-tx-refresh {
   background: var(--tile);
   border: 1px solid var(--line);
