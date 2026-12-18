@@ -1030,12 +1030,20 @@ function MovimientosTab({
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(true);
   const [showAhorros, setShowAhorros] = useState(false);
+  const [month, setMonth] = useState(currentMonthKey());
+
+  const shiftMonth = (ym: string, delta: number) => {
+    const [y, m] = ym.split("-").map(Number);
+    const d = new Date(Date.UTC(y, m - 1 + delta, 1));
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+  };
+  const puedeSiguiente = month < currentMonthKey();
 
   async function load() {
     setLoading(true);
     setErr("");
     try {
-      const res = await fetch("/api/plaid/transactions", { cache: "no-store" });
+      const res = await fetch(`/api/plaid/transactions?month=${month}`, { cache: "no-store" });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error ?? "error");
       setTxns(data.transactions as MonthTxn[]);
@@ -1049,7 +1057,7 @@ function MovimientosTab({
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [month]);
 
   const activeRecs = useMemo(() => [...recs.mensual, ...recs.anual], [recs]);
   const recByTx = useMemo(() => {
@@ -1146,13 +1154,32 @@ function MovimientosTab({
     <section className="fin-sec">
       <div className="fin-card fin-sum">
         <div className="fin-sum-top">
-          <span className="fin-label">Movimientos · {monthLabelLong(currentMonthKey())}</span>
+          <div className="fin-month-nav">
+            <button
+              className="fin-month-arrow"
+              onClick={() => setMonth((m) => shiftMonth(m, -1))}
+              aria-label="Mes anterior"
+            >
+              ‹
+            </button>
+            <span className="fin-label">{monthLabelLong(month)}</span>
+            <button
+              className="fin-month-arrow"
+              onClick={() => setMonth((m) => shiftMonth(m, 1))}
+              disabled={!puedeSiguiente}
+              aria-label="Mes siguiente"
+            >
+              ›
+            </button>
+          </div>
           <button className="fin-tx-refresh" onClick={load} aria-label="Recargar">
             ↻
           </button>
         </div>
         <span className="fin-hint" style={{ marginTop: 2 }}>
-          Asigna el recurrente y la categoría de cada cargo. · v4 (solo ...5244)
+          {puedeSiguiente
+            ? "Mes pasado — usa las flechas para volver al actual."
+            : "Asigna el recurrente y la categoría de cada cargo. · v5 (meses)"}
         </span>
       </div>
 
@@ -1211,7 +1238,7 @@ function MovimientosTab({
       {loading && <p className="fin-muted">Cargando movimientos…</p>}
       {err && <p className="fin-upload-err">No se pudieron cargar: {err}</p>}
       {!loading && txns && txns.length === 0 && !err && (
-        <p className="fin-muted">No hay cargos este mes todavía.</p>
+        <p className="fin-muted">No hay cargos en {monthLabelLong(month)}.</p>
       )}
 
       {ocultos.length > 0 && (

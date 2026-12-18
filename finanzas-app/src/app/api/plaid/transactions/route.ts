@@ -6,11 +6,14 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-export async function GET() {
+const MONTH_RE = /^\d{4}-\d{2}$/;
+
+export async function GET(req: Request) {
   try {
-    const month = currentMonthKey();
+    const q = new URL(req.url).searchParams.get("month");
+    const month = q && MONTH_RE.test(q) ? q : currentMonthKey();
     const [transactions, overrides] = await Promise.all([
-      getMonthTransactions(),
+      getMonthTransactions(month),
       getTxCategoryOverrides(month),
     ]);
     // La categoría manual gana sobre la automática. Si el cargo ya se posteó
