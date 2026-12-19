@@ -3,6 +3,7 @@ import {
   setRecurrenteCobro,
   assignTxToRecurrente,
   clearRecurrente,
+  txSignature,
 } from "@/lib/notion";
 
 export const runtime = "nodejs";
@@ -30,7 +31,8 @@ export async function POST(req: Request) {
       if (typeof body?.txId !== "string" || !body.txId) {
         return NextResponse.json({ error: "txId requerido" }, { status: 400 });
       }
-      await assignTxToRecurrente(body.id, body.date, amount, body.txId);
+      const sig = typeof body?.name === "string" ? txSignature(body.date, body.name) : "";
+      await assignTxToRecurrente(body.id, body.date, amount, body.txId, sig);
       return NextResponse.json({ ok: true });
     }
 
