@@ -89,6 +89,7 @@ export type Recurrente = {
   listoMes: boolean; // ultimoCobro falls in the current month
   priceChanged: boolean; // ultimoMonto differs from monto esperado
   txId: string | null; // the bank transaction assigned to this recurrente
+  txSig: string | null; // firma estable (fecha+nombre) del cargo asignado
 };
 
 export function currentMonthKey(): string {
@@ -221,6 +222,7 @@ export async function getRecurrentesRaw(): Promise<Recurrente[]> {
       priceChanged:
         ultimoMonto != null && monto != null && Math.abs(Math.abs(ultimoMonto) - monto) > 0.01,
       txId: txt(pr["Tx id"]) || null,
+      txSig: txt(pr["Tx firma"]) || null,
     };
   });
 }
@@ -436,6 +438,7 @@ export async function assignTxToRecurrente(
   isoDate: string,
   amount: number,
   txId: string,
+  sig = "",
 ): Promise<void> {
   await notion.pages.update({
     page_id: id,
@@ -443,6 +446,7 @@ export async function assignTxToRecurrente(
       "Último cobro": { date: { start: isoDate } },
       "Último monto": { number: Math.abs(amount) },
       "Tx id": { rich_text: [{ text: { content: txId } }] },
+      "Tx firma": { rich_text: sig ? [{ text: { content: sig } }] : [] },
     },
   });
 }
@@ -455,6 +459,7 @@ export async function clearRecurrente(id: string): Promise<void> {
       "Último cobro": { date: null },
       "Último monto": { number: null },
       "Tx id": { rich_text: [] },
+      "Tx firma": { rich_text: [] },
     },
   });
 }

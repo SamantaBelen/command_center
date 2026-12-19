@@ -1019,6 +1019,10 @@ const esMeDeben = (c: string) => c === FAVOR_ME_DEBEN || c === "Favor (me pagan)
 // Ocultas de la lista y que no cuentan como gasto: ahorros y favores.
 const esOculto = (c: string) => c === CAT_AHORROS || esFavor(c);
 
+// Firma estable de un cargo (igual que el servidor): fecha + nombre.
+const txSig = (date: string, name: string) =>
+  `${date}|${(name || "").slice(0, 200).trim().toLowerCase()}`;
+
 function MovimientosTab({
   recs,
   setRecs,
@@ -1067,6 +1071,35 @@ function MovimientosTab({
     });
     return m;
   }, [activeRecs]);
+  const recBySig = useMemo(() => {
+    const m = new Map<string, Recurrente>();
+    activeRecs.forEach((r) => {
+      if (r.txSig) m.set(r.txSig, r);
+    });
+    return m;
+  }, [activeRecs]);
+  // Recurrente asignado a un cargo: por id, por id pendiente, o por firma
+  // (fecha+nombre), para no perderlo cuando Plaid le cambia el id al cargo.
+  const recFor = (t: MonthTxn): Recurrente | undefined =>
+    recByTx.get(t.id) ??
+    (t.pendingId ? recByTx.get(t.pendingId) : undefined) ??
+    recBySig.get(txSig(t.date, t.name));
+
+  // Auto-sana: a los recurrentes ya asignados que aún no tienen firma, se la
+  // guarda ahora que el id todavía coincide, para que no se pierdan a futuro.
+  useEffect(() => {
+    if (!txns) return;
+    const done = new Set<string>();
+    for (const t of txns) {
+      const rec = recByTx.get(t.id) ?? (t.pendingId ? recByTx.get(t.pendingId) : undefined);
+      if (rec && !rec.txSig && !done.has(rec.id)) {
+        done.add(rec.id);
+        patchRec(rec.id, { txSig: txSig(t.date, t.name), txId: t.id });
+        post({ op: "assign", id: rec.id, date: t.date, amount: t.amount, txId: t.id, name: t.name });
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [txns]);
 
   function patchRec(recId: string, patch: Partial<Recurrente>) {
     setRecs((cur) => ({
@@ -1085,11 +1118,10 @@ function MovimientosTab({
 
   function assign(txn: MonthTxn, recId: string) {
     // free whichever recurrente currently holds this transaction
-    const prev =
-      recByTx.get(txn.id) ?? (txn.pendingId ? recByTx.get(txn.pendingId) : undefined);
+    const prev = recFor(txn);
     if (prev && prev.id !== recId) {
       patchRec(prev.id, {
-        txId: null, listoMes: false, ultimoCobro: null, ultimoMonto: null, priceChanged: false,
+        txId: null, txSig: null, listoMes: false, ultimoCobro: null, ultimoMonto: null, priceChanged: false,
       });
       post({ op: "clear", id: prev.id });
     }
@@ -1097,9 +1129,10 @@ function MovimientosTab({
       const rec = activeRecs.find((r) => r.id === recId);
       const priceChanged = rec?.monto != null && Math.abs(txn.amount - rec.monto) > 0.01;
       patchRec(recId, {
-        txId: txn.id, listoMes: true, ultimoCobro: txn.date, ultimoMonto: txn.amount, priceChanged,
+        txId: txn.id, txSig: txSig(txn.date, txn.name),
+        listoMes: true, ultimoCobro: txn.date, ultimoMonto: txn.amount, priceChanged,
       });
-      post({ op: "assign", id: recId, date: txn.date, amount: txn.amount, txId: txn.id });
+      post({ op: "assign", id: recId, date: txn.date, amount: txn.amount, txId: txn.id, name: txn.name });
     }
   }
 
@@ -1121,8 +1154,7 @@ function MovimientosTab({
     return `${day} ${MESES[(m || 1) - 1]}`;
   };
 
-  const esRecurrente = (t: MonthTxn) =>
-    recByTx.has(t.id) || (!!t.pendingId && recByTx.has(t.pendingId));
+  const esRecurrente = (t: MonthTxn) => !!recFor(t);
 
   // Resumen del mes: gasto real por categoría (excluye ahorros y favores),
   // y dentro de cada una cuánto es de recurrentes (fijo) vs variable.
@@ -1187,7 +1219,7 @@ function MovimientosTab({
         <span className="fin-hint" style={{ marginTop: 2 }}>
           {puedeSiguiente
             ? "Mes pasado — usa las flechas para volver al actual."
-            : "Asigna el recurrente y la categoría de cada cargo. · v7 (categorías estables)"}
+            : "Asigna el recurrente y la categoría de cada cargo. · v8 (fijo estable)"}
         </span>
       </div>
 
@@ -1281,8 +1313,7 @@ function MovimientosTab({
       {visibles.length > 0 && (
         <ul className="fin-list">
           {visibles.map((t) => {
-            const assigned =
-              recByTx.get(t.id) ?? (t.pendingId ? recByTx.get(t.pendingId) : undefined);
+            const assigned = recFor(t);
             return (
               <li key={t.id} className={`fin-card fin-tx ${assigned ? "asignada" : ""}`}>
                 <div className="fin-tx-top">
