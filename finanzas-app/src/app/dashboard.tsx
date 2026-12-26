@@ -575,9 +575,10 @@ function DeudasTab({
   async function togglePaid(persona: string, item: PersonDebtItem) {
     const pagado = !item.pagado;
     const fecha = pagado ? new Date().toLocaleDateString("en-CA") : null; // YYYY-MM-DD local
-    patchItem(persona, item.id, { pagado, fecha });
+    // Al pagar, se marca "este mes" para que cuente en el Inicio.
+    patchItem(persona, item.id, pagado ? { pagado, fecha, esteMes: true } : { pagado, fecha });
     if (!(await post({ op: "paid", id: item.id, pagado }))) {
-      patchItem(persona, item.id, { pagado: item.pagado, fecha: item.fecha });
+      patchItem(persona, item.id, { pagado: item.pagado, fecha: item.fecha, esteMes: item.esteMes });
     }
   }
 

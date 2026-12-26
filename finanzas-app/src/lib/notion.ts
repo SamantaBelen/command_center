@@ -363,13 +363,13 @@ export async function setPersonDebtPaid(
   pagado: boolean,
   fecha?: string | null,
 ): Promise<void> {
-  await notion.pages.update({
-    page_id: id,
-    properties: {
-      Pagado: { checkbox: pagado },
-      Fecha: pagado ? { date: { start: fecha || todayISO() } } : { date: null },
-    },
-  });
+  const props: any = {
+    Pagado: { checkbox: pagado },
+    Fecha: pagado ? { date: { start: fecha || todayISO() } } : { date: null },
+  };
+  // Al pagar, cuéntala en "este mes" para que el Inicio refleje el pago.
+  if (pagado) props["Este mes"] = { checkbox: true };
+  await notion.pages.update({ page_id: id, properties: props });
 }
 
 export async function deletePersonDebt(id: string): Promise<void> {
