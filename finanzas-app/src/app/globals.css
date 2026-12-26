@@ -281,7 +281,9 @@ html, body {
   min-width: 0;
 }
 .fin-pitem-main:active { transform: scale(0.99); }
-.fin-pitem-concepto { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fin-pitem-concepto { flex: 1 1 auto; min-width: 0; overflow: hidden; }
+.fin-pitem-concepto > :not(.fin-pitem-fecha) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fin-pitem-fecha { display: block; font-size: 11px; color: var(--green); text-decoration: none !important; margin-top: 1px; }
 .fin-pitem-monto { font-weight: 600; white-space: nowrap; }
 .fin-pitem.pagado .fin-pitem-concepto,
 .fin-pitem.pagado .fin-pitem-monto {

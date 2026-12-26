@@ -574,9 +574,10 @@ function DeudasTab({
 
   async function togglePaid(persona: string, item: PersonDebtItem) {
     const pagado = !item.pagado;
-    patchItem(persona, item.id, { pagado });
+    const fecha = pagado ? new Date().toLocaleDateString("en-CA") : null; // YYYY-MM-DD local
+    patchItem(persona, item.id, { pagado, fecha });
     if (!(await post({ op: "paid", id: item.id, pagado }))) {
-      patchItem(persona, item.id, { pagado: item.pagado });
+      patchItem(persona, item.id, { pagado: item.pagado, fecha: item.fecha });
     }
   }
 
@@ -679,7 +680,12 @@ function DeudasTab({
                   <span className={`fin-check ${it.pagado ? "on" : ""}`}>
                     {it.pagado ? "✓" : ""}
                   </span>
-                  <span className="fin-pitem-concepto">{it.concepto}</span>
+                  <span className="fin-pitem-concepto">
+                    <span>{it.concepto}</span>
+                    {it.pagado && it.fecha && (
+                      <span className="fin-pitem-fecha">pagado {diaMes(it.fecha)}</span>
+                    )}
+                  </span>
                   <span className="fin-pitem-monto">{money(it.monto)}</span>
                 </button>
                 <button
