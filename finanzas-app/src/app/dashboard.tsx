@@ -1019,9 +1019,12 @@ const esMeDeben = (c: string) => c === FAVOR_ME_DEBEN || c === "Favor (me pagan)
 // Ocultas de la lista y que no cuentan como gasto: ahorros y favores.
 const esOculto = (c: string) => c === CAT_AHORROS || esFavor(c);
 
-// Firma estable de un cargo (igual que el servidor): fecha + nombre.
-const txSig = (date: string, name: string) =>
-  `${date}|${(name || "").slice(0, 200).trim().toLowerCase()}`;
+// Firmas estables de un cargo (igual que el servidor). La de monto+nombre es más
+// robusta porque Plaid a veces cambia la FECHA al postearse un cargo.
+const normName = (name: string) => (name || "").slice(0, 200).trim().toLowerCase();
+const txSig = (date: string, name: string) => `${date}|${normName(name)}`;
+const sigAmt = (amount: number, name: string) =>
+  `${Math.abs(Number(amount)).toFixed(2)}|${normName(name)}`;
 
 function MovimientosTab({
   recs,
@@ -1078,23 +1081,27 @@ function MovimientosTab({
     });
     return m;
   }, [activeRecs]);
-  // Recurrente asignado a un cargo: por id, por id pendiente, o por firma
-  // (fecha+nombre), para no perderlo cuando Plaid le cambia el id al cargo.
+  // Recurrente asignado a un cargo: por id, por id pendiente, por firma de
+  // monto+nombre (estable aunque cambie la fecha), o por fecha+nombre (lo viejo).
   const recFor = (t: MonthTxn): Recurrente | undefined =>
     recByTx.get(t.id) ??
     (t.pendingId ? recByTx.get(t.pendingId) : undefined) ??
+    recBySig.get(sigAmt(t.amount, t.name)) ??
     recBySig.get(txSig(t.date, t.name));
 
-  // Auto-sana: a los recurrentes ya asignados que aún no tienen firma, se la
-  // guarda ahora que el id todavía coincide, para que no se pierdan a futuro.
+  // Auto-sana: a los recurrentes ya asignados les guarda/actualiza la firma
+  // monto+nombre mientras todavía coinciden, para que no se pierdan al cambiar
+  // la fecha o el id del cargo. Migra también las firmas viejas (fecha+nombre).
   useEffect(() => {
     if (!txns) return;
     const done = new Set<string>();
     for (const t of txns) {
-      const rec = recByTx.get(t.id) ?? (t.pendingId ? recByTx.get(t.pendingId) : undefined);
-      if (rec && !rec.txSig && !done.has(rec.id)) {
+      const rec = recFor(t);
+      if (!rec || done.has(rec.id)) continue;
+      const nuevaSig = sigAmt(t.amount, t.name);
+      if (rec.txSig !== nuevaSig) {
         done.add(rec.id);
-        patchRec(rec.id, { txSig: txSig(t.date, t.name), txId: t.id });
+        patchRec(rec.id, { txSig: nuevaSig, txId: t.id });
         post({ op: "assign", id: rec.id, date: t.date, amount: t.amount, txId: t.id, name: t.name });
       }
     }
@@ -1129,7 +1136,7 @@ function MovimientosTab({
       const rec = activeRecs.find((r) => r.id === recId);
       const priceChanged = rec?.monto != null && Math.abs(txn.amount - rec.monto) > 0.01;
       patchRec(recId, {
-        txId: txn.id, txSig: txSig(txn.date, txn.name),
+        txId: txn.id, txSig: sigAmt(txn.amount, txn.name),
         listoMes: true, ultimoCobro: txn.date, ultimoMonto: txn.amount, priceChanged,
       });
       post({ op: "assign", id: recId, date: txn.date, amount: txn.amount, txId: txn.id, name: txn.name });
@@ -1145,7 +1152,7 @@ function MovimientosTab({
     fetch("/api/categoria", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ txId: txn.id, category: cat, name: txn.name, date: txn.date }),
+      body: JSON.stringify({ txId: txn.id, category: cat, name: txn.name, date: txn.date, amount: txn.amount }),
     }).catch(() => {});
   }
 
@@ -1219,7 +1226,7 @@ function MovimientosTab({
         <span className="fin-hint" style={{ marginTop: 2 }}>
           {puedeSiguiente
             ? "Mes pasado — usa las flechas para volver al actual."
-            : "Asigna el recurrente y la categoría de cada cargo. · v8 (fijo estable)"}
+            : "Asigna el recurrente y la categoría de cada cargo. · v9 (firma por monto)"}
         </span>
       </div>
 

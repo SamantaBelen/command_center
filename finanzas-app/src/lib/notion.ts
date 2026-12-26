@@ -468,10 +468,17 @@ export async function clearRecurrente(id: string): Promise<void> {
 const TX_CATEGORIES_DB =
   process.env.NOTION_TX_CATEGORIES_DB ?? "4372cd384e9781aab09ee355ae302e3c";
 
-// Firma estable de una transacción: fecha + nombre (no cambian aunque Plaid le
-// cambie el id). Se usa para no perder la categoría asignada.
+const normName = (name: string) => (name || "").slice(0, 200).trim().toLowerCase();
+
+// Firma por fecha+nombre (compatibilidad con lo ya guardado).
 export function txSignature(date: string, name: string): string {
-  return `${date}|${(name || "").slice(0, 200).trim().toLowerCase()}`;
+  return `${date}|${normName(name)}`;
+}
+
+// Firma por monto+nombre: más estable, porque Plaid a veces cambia la FECHA de
+// un cargo al postearse, pero el monto del recurrente no cambia.
+export function sigAmt(amount: number, name: string): string {
+  return `${Math.abs(Number(amount)).toFixed(2)}|${normName(name)}`;
 }
 
 export type TxCategoryOverrides = {
@@ -493,7 +500,9 @@ export async function getTxCategoryOverrides(_month?: string): Promise<TxCategor
       if (txId) byId[txId] = cat;
       const fecha = dstart(pr["Fecha"]);
       const nombre = txt(pr["Nombre"]);
-      if (fecha && nombre) bySig[txSignature(fecha, nombre)] = cat;
+      const monto = num(pr["Monto"]);
+      if (nombre && fecha) bySig[txSignature(fecha, nombre)] = cat;
+      if (nombre && monto != null) bySig[sigAmt(monto, nombre)] = cat;
     }
   } catch {
     /* tabla no accesible: sin overrides */
@@ -508,6 +517,7 @@ export async function setTxCategory(
   name: string,
   isoDate: string,
   month: string,
+  amount?: number,
 ): Promise<void> {
   const existing = await queryAll(TX_CATEGORIES_DB, {
     filter: { property: "Tx id", title: { equals: txId } },
@@ -521,10 +531,9 @@ export async function setTxCategory(
   }
 
   if (page) {
-    await notion.pages.update({
-      page_id: page.id,
-      properties: { "Categoría": { select: { name: category } } },
-    });
+    const props: any = { "Categoría": { select: { name: category } } };
+    if (amount != null && Number.isFinite(amount)) props["Monto"] = { number: Math.abs(amount) };
+    await notion.pages.update({ page_id: page.id, properties: props });
     return;
   }
 
@@ -535,6 +544,7 @@ export async function setTxCategory(
       "Categoría": { select: { name: category } },
       "Nombre": { rich_text: [{ text: { content: name.slice(0, 200) } }] },
       "Fecha": isoDate ? { date: { start: isoDate } } : { date: null },
+      "Monto": amount != null && Number.isFinite(amount) ? { number: Math.abs(amount) } : { number: null },
       "Mes": { rich_text: [{ text: { content: month } }] },
     },
   });
