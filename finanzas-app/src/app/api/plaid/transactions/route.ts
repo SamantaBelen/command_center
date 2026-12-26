@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getMonthTransactions } from "@/lib/plaid";
-import { getTxCategoryOverrides, currentMonthKey, txSignature } from "@/lib/notion";
+import { getTxCategoryOverrides, currentMonthKey, txSignature, sigAmt } from "@/lib/notion";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,12 +17,13 @@ export async function GET(req: Request) {
       getTxCategoryOverrides(month),
     ]);
     // La categoría manual gana sobre la automática. Busca por id, por el id
-    // pendiente anterior, y por firma (fecha+nombre) para no perderla aunque
-    // Plaid le cambie el id al cargo.
+    // pendiente anterior, por firma monto+nombre (estable aunque cambie la fecha)
+    // y por fecha+nombre (lo viejo), para no perderla aunque Plaid cambie el id.
     const merged = transactions.map((t) => {
       const manual =
         overrides.byId[t.id] ??
         (t.pendingId ? overrides.byId[t.pendingId] : undefined) ??
+        overrides.bySig[sigAmt(t.amount, t.name)] ??
         overrides.bySig[txSignature(t.date, t.name)];
       return { ...t, category: manual ?? t.category, categoryManual: !!manual };
     });

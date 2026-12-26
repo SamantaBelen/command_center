@@ -16,9 +16,10 @@ export async function POST(req: Request) {
     const category = b.category ? String(b.category) : null; // null = volver a automática
     const name = String(b.name ?? "");
     const date = typeof b.date === "string" && DATE_RE.test(b.date) ? b.date : "";
+    const amount = Number(b.amount);
     // El mes del override = el de la transacción (para verlo al cambiar de mes).
     const month = date ? date.slice(0, 7) : currentMonthKey();
-    await setTxCategory(b.txId, category, name, date, month);
+    await setTxCategory(b.txId, category, name, date, month, Number.isFinite(amount) ? amount : undefined);
     return NextResponse.json({ ok: true });
   } catch (e: any) {
     return NextResponse.json({ error: e?.message ?? "error" }, { status: 500 });
