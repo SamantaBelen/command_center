@@ -1025,6 +1025,9 @@ const normName = (name: string) => (name || "").slice(0, 200).trim().toLowerCase
 const txSig = (date: string, name: string) => `${date}|${normName(name)}`;
 const sigAmt = (amount: number, name: string) =>
   `${Math.abs(Number(amount)).toFixed(2)}|${normName(name)}`;
+// "Tx firma" guarda una LISTA de firmas (una por mes), separadas por salto de línea.
+const sigList = (s: string | null | undefined): string[] =>
+  s ? s.split("\n").map((x) => x.trim()).filter(Boolean) : [];
 
 function MovimientosTab({
   recs,
@@ -1074,11 +1077,11 @@ function MovimientosTab({
     });
     return m;
   }, [activeRecs]);
+  // Cada recurrente tiene una LISTA de firmas (una por mes); cualquiera que
+  // coincida marca el cargo como de ese recurrente.
   const recBySig = useMemo(() => {
     const m = new Map<string, Recurrente>();
-    activeRecs.forEach((r) => {
-      if (r.txSig) m.set(r.txSig, r);
-    });
+    activeRecs.forEach((r) => sigList(r.txSig).forEach((s) => m.set(s, r)));
     return m;
   }, [activeRecs]);
   // Recurrente asignado a un cargo: por id, por id pendiente, por firma de
@@ -1089,9 +1092,10 @@ function MovimientosTab({
     recBySig.get(sigAmt(t.amount, t.name)) ??
     recBySig.get(txSig(t.date, t.name));
 
-  // Auto-sana: a los recurrentes ya asignados les guarda/actualiza la firma
-  // monto+nombre mientras todavía coinciden, para que no se pierdan al cambiar
-  // la fecha o el id del cargo. Migra también las firmas viejas (fecha+nombre).
+  const esMesActual = month === currentMonthKey();
+
+  // Auto-sana: agrega la firma monto+nombre del cargo a la lista del recurrente
+  // si todavía no está, sin borrar las de otros meses.
   useEffect(() => {
     if (!txns) return;
     const done = new Set<string>();
@@ -1099,10 +1103,12 @@ function MovimientosTab({
       const rec = recFor(t);
       if (!rec || done.has(rec.id)) continue;
       const nuevaSig = sigAmt(t.amount, t.name);
-      if (rec.txSig !== nuevaSig) {
+      const lista = sigList(rec.txSig);
+      if (!lista.includes(nuevaSig)) {
         done.add(rec.id);
-        patchRec(rec.id, { txSig: nuevaSig, txId: t.id });
-        post({ op: "assign", id: rec.id, date: t.date, amount: t.amount, txId: t.id, name: t.name });
+        const firma = [...lista, nuevaSig].join("\n");
+        patchRec(rec.id, { txSig: firma, txId: t.id });
+        post({ op: "assign", id: rec.id, date: t.date, amount: t.amount, txId: t.id, firma });
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1124,22 +1130,24 @@ function MovimientosTab({
   }
 
   function assign(txn: MonthTxn, recId: string) {
-    // free whichever recurrente currently holds this transaction
+    const sig = sigAmt(txn.amount, txn.name);
+    // Quita este cargo del recurrente que lo tuviera (solo esa firma, no las de
+    // otros meses).
     const prev = recFor(txn);
     if (prev && prev.id !== recId) {
-      patchRec(prev.id, {
-        txId: null, txSig: null, listoMes: false, ultimoCobro: null, ultimoMonto: null, priceChanged: false,
-      });
-      post({ op: "clear", id: prev.id });
+      const firma = sigList(prev.txSig).filter((s) => s !== sig).join("\n");
+      patchRec(prev.id, { txSig: firma, ...(esMesActual ? { listoMes: false, ultimoCobro: null, ultimoMonto: null, priceChanged: false } : {}) });
+      post({ op: "unassign", id: prev.id, firma, date: txn.date });
     }
     if (recId) {
       const rec = activeRecs.find((r) => r.id === recId);
       const priceChanged = rec?.monto != null && Math.abs(txn.amount - rec.monto) > 0.01;
+      const firma = Array.from(new Set([...sigList(rec?.txSig), sig])).join("\n");
       patchRec(recId, {
-        txId: txn.id, txSig: sigAmt(txn.amount, txn.name),
-        listoMes: true, ultimoCobro: txn.date, ultimoMonto: txn.amount, priceChanged,
+        txId: txn.id, txSig: firma,
+        ...(esMesActual ? { listoMes: true, ultimoCobro: txn.date, ultimoMonto: txn.amount, priceChanged } : {}),
       });
-      post({ op: "assign", id: recId, date: txn.date, amount: txn.amount, txId: txn.id, name: txn.name });
+      post({ op: "assign", id: recId, date: txn.date, amount: txn.amount, txId: txn.id, firma });
     }
   }
 
@@ -1226,7 +1234,7 @@ function MovimientosTab({
         <span className="fin-hint" style={{ marginTop: 2 }}>
           {puedeSiguiente
             ? "Mes pasado — usa las flechas para volver al actual."
-            : "Asigna el recurrente y la categoría de cada cargo. · v9 (firma por monto)"}
+            : "Asigna el recurrente y la categoría de cada cargo. · v10 (fijo por mes)"}
         </span>
       </div>
 

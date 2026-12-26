@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import {
   setRecurrenteCobro,
   assignTxToRecurrente,
+  unassignTxFromRecurrente,
   clearRecurrente,
-  sigAmt,
 } from "@/lib/notion";
 
 export const runtime = "nodejs";
@@ -31,8 +31,16 @@ export async function POST(req: Request) {
       if (typeof body?.txId !== "string" || !body.txId) {
         return NextResponse.json({ error: "txId requerido" }, { status: 400 });
       }
-      const sig = typeof body?.name === "string" ? sigAmt(amount, body.name) : "";
-      await assignTxToRecurrente(body.id, body.date, amount, body.txId, sig);
+      // El cliente envía la lista completa de firmas (una por mes).
+      const firma = typeof body?.firma === "string" ? body.firma : "";
+      await assignTxToRecurrente(body.id, body.date, amount, body.txId, firma);
+      return NextResponse.json({ ok: true });
+    }
+
+    if (op === "unassign") {
+      const firma = typeof body?.firma === "string" ? body.firma : "";
+      const date = typeof body?.date === "string" ? body.date : "";
+      await unassignTxFromRecurrente(body.id, firma, date);
       return NextResponse.json({ ok: true });
     }
 
