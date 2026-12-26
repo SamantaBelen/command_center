@@ -347,8 +347,29 @@ export async function addPersonDebt(input: {
   return res.id as string;
 }
 
-export async function setPersonDebtPaid(id: string, pagado: boolean): Promise<void> {
-  await notion.pages.update({ page_id: id, properties: { Pagado: { checkbox: pagado } } });
+function todayISO(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
+// Marca/desmarca pagada una deuda. Al pagar guarda la fecha de pago (Fecha);
+// al desmarcar la limpia. Opcionalmente usa una fecha dada.
+export async function setPersonDebtPaid(
+  id: string,
+  pagado: boolean,
+  fecha?: string | null,
+): Promise<void> {
+  await notion.pages.update({
+    page_id: id,
+    properties: {
+      Pagado: { checkbox: pagado },
+      Fecha: pagado ? { date: { start: fecha || todayISO() } } : { date: null },
+    },
+  });
 }
 
 export async function deletePersonDebt(id: string): Promise<void> {
