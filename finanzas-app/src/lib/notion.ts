@@ -433,25 +433,49 @@ export async function markRecurrenteCobrado(
 }
 
 // Assign a specific bank transaction to a recurrente (manual matching).
+// Assign a charge to a recurrente. "Tx firma" guarda una LISTA de firmas (una por
+// mes/cargo, separadas por salto de línea) que el cliente ya calcula y envía, para
+// que el recurrente quede marcado en todos los meses donde se asignó. "Último cobro"
+// solo se toca cuando el cargo es del mes actual (para "listo este mes").
 export async function assignTxToRecurrente(
   id: string,
   isoDate: string,
   amount: number,
   txId: string,
-  sig = "",
+  firma = "",
 ): Promise<void> {
-  await notion.pages.update({
-    page_id: id,
-    properties: {
-      "Último cobro": { date: { start: isoDate } },
-      "Último monto": { number: Math.abs(amount) },
-      "Tx id": { rich_text: [{ text: { content: txId } }] },
-      "Tx firma": { rich_text: sig ? [{ text: { content: sig } }] : [] },
-    },
-  });
+  const esMesActual = (isoDate || "").slice(0, 7) === currentMonthKey();
+  const props: any = {
+    "Tx id": { rich_text: txId ? [{ text: { content: txId } }] : [] },
+    "Tx firma": { rich_text: firma ? [{ text: { content: firma.slice(0, 1900) } }] : [] },
+  };
+  if (esMesActual) {
+    props["Último cobro"] = { date: { start: isoDate } };
+    props["Último monto"] = { number: Math.abs(amount) };
+  }
+  await notion.pages.update({ page_id: id, properties: props });
 }
 
-// Clear a recurrente's charge/assignment (back to pending).
+// Quita un cargo de un recurrente: el cliente envía la lista de firmas ya sin esa.
+// Si el cargo quitado era del mes actual, también limpia "Último cobro".
+export async function unassignTxFromRecurrente(
+  id: string,
+  firma: string,
+  isoDate: string,
+): Promise<void> {
+  const esMesActual = (isoDate || "").slice(0, 7) === currentMonthKey();
+  const props: any = {
+    "Tx firma": { rich_text: firma ? [{ text: { content: firma.slice(0, 1900) } }] : [] },
+  };
+  if (!firma) props["Tx id"] = { rich_text: [] };
+  if (esMesActual) {
+    props["Último cobro"] = { date: null };
+    props["Último monto"] = { number: null };
+  }
+  await notion.pages.update({ page_id: id, properties: props });
+}
+
+// Clear a recurrente's charge/assignment entirely (back to pending).
 export async function clearRecurrente(id: string): Promise<void> {
   await notion.pages.update({
     page_id: id,
